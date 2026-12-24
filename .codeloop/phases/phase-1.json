@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "id": "phase-1",
+  "title": "Phase 1: v0.1.8 Hardening & Release Hygiene",
+  "collectorBranch": "phase/1-v0-1-8",
+  "baseBranch": "main",
+  "milestone": { "title": "Phase 1 (v0.1.8)" },
+  "label": "phase:1",
+  "umbrellaIssue": 24,
+  "excludedIssues": [],
+  "issues": [
+    {
+      "number": 14,
+      "rationale": "Fix release automation and version drift first so package.json, plugin.json, README, and tags stay aligned for the v0.1.8 release.",
+      "mode": "bug",
+      "risks": [
+        "Auto-tag and release workflow changes must not double-tag or publish a tag whose package.json version disagrees."
+      ]
+    },
+    {
+      "number": 19,
+      "rationale": "Consolidate the review prompt to one canonical source and encode the severity-impact rubric before severity behavior changes.",
+      "mode": "plan",
+      "risks": [
+        "Prompt consolidation must preserve the JSON schema keys the parser expects and avoid unrelated instruction drift."
+      ]
+    },
+    {
+      "number": 12,
+      "rationale": "Implement the severity-impact rule (affirmations are at most info) and bump the action's setup-node pin to v7 / Node 24.",
+      "mode": "enhancement",
+      "risks": [
+        "Severity recalibration changes downstream pass/fail behavior; add regression fixtures for affirmations on critical lines."
+      ]
+    },
+    {
+      "number": 15,
+      "rationale": "Move the remaining repository surface (CI/release workflows, bundle targets, engines, typings) to Node 24 and actions v7.",
+      "mode": "plan",
+      "risks": [
+        "Action major bumps require verifying every used input remains compatible; esbuild Node 24 targets must still run in CI and locally."
+      ]
+    },
+    {
+      "number": 17,
+      "rationale": "Fix the CLI --commit/-c flag so it is plumbed through the engine to DiffProvider and no longer silently ignored.",
+      "mode": "bug",
+      "risks": [
+        "Commit-range diffs must stay bounded by existing thresholds and preserve default, staged, base, and PR behavior."
+      ]
+    },
+    {
+      "number": 18,
+      "rationale": "Add CLI --fail-on-severity parity with the action and share threshold/review orchestration so the two entrypoints cannot drift.",
+      "mode": "enhancement",
+      "risks": [
+        "Threshold parity must preserve existing action outputs and --strict behavior except where explicitly documented."
+      ]
+    },
+    {
+      "number": 13,
+      "rationale": "Include non-ignored untracked files in working-tree diffs without mutating the index, eliminating false missing-file criticals.",
+      "mode": "bug",
+      "risks": [
+        "Untracked inclusion must keep ignored/binary/lockfile excludes intact and never change git status or index state."
+      ]
+    },
+    {
+      "number": 16,
+      "rationale": "Add explicit diff provenance (mode, base/head refs, include-untracked) so downstream consumers can verify the reviewed scope.",
+      "mode": "enhancement",
+      "risks": [
+        "Provenance fields must be additive/backward compatible and consistent with the actual DiffProvider behavior delivered in #13."
+      ]
+    },
+    {
+      "number": 20,
+      "rationale": "Replace raw character truncation with deterministic per-file budgeting/chunked review for large diffs and report omitted files.",
+      "mode": "enhancement",
+      "risks": [
+        "Large-diff selection must stay deterministic and explicitly lower confidence or report partial coverage when files are omitted."
+      ]
+    },
+    {
+      "number": 21,
+      "rationale": "Ship a prebuilt, drift-verified action bundle so consumer jobs no longer run npm ci and npm run build on every invocation.",
+      "mode": "plan",
+      "risks": [
+        "Committed or released bundle artifacts must be reproducibly built from source and checked in CI so they cannot drift."
+      ]
+    },
+    {
+      "number": 22,
+      "rationale": "Make PR description rewriting opt-in and harden comment dedup/thread filtering to only touch Critique/bot-authored findings.",
+      "mode": "enhancement",
+      "risks": [
+        "Flipping update_pr_description to false is a breaking default change; dedup and thread filtering must never resolve human threads."
+      ]
+    },
+    {
+      "number": 23,
+      "rationale": "Refresh README, CLI help, and skill docs last so they accurately describe the shipped v0.1.8 flags, defaults, diff scope, and release process.",
+      "mode": "plan",
+      "risks": [
+        "Docs must match actual behavior after all earlier phase changes and keep the version-parity test passing."
+      ]
+    }
+  ],
+  "mergePolicy": { "method": "merge", "allowNoChecks": false },
+  "waitPolicy": {
+    "checkTimeoutSeconds": 900,
+    "checkIntervalSeconds": 30,
+    "noChecksGraceSeconds": 30,
+    "commentGraceSeconds": 30,
+    "maxTriageRounds": 3,
+    "maxReviewRounds": 3
+  },
+  "release": {
+    "targetVersion": "0.1.8",
+    "baseBranch": "main",
+    "expectedSemVerLabel": "release:patch",
+    "tagPolicy": "required",
+    "tagPrefix": "v",
+    "tagWaitTimeoutSeconds": 900,
+    "versionSource": { "kind": "json", "file": "package.json", "field": "version" }
+  },
+  "postRelease": {
+    "checks": [
+      {
+        "id": "release-tag-verification",
+        "title": "Verify v0.1.8 release tag and release workflow result",
+        "type": "checklist",
+        "items": [
+          "Confirm the v0.1.8 tag exists on main and points at the release merge commit",
+          "Confirm the auto-tag workflow published the GitHub Release for v0.1.8"
+        ],
+        "readOnly": true
+      }
+    ]
+  },
+  "standingRules": [
+    "Keep the working tree clean between issues.",
+    "Stay within the ordered issue list; do not start a later issue before the previous one is closed.",
+    "Target the v0.1.8 patch release: keep package.json, plugin.json, README, and release labels consistent with 0.1.8.",
+    "Phase 1 is hardening only; do not migrate or start the multi-provider backlog from ajxcodes/projects #82/#101-#105."
+  ],
+  "stopConditions": [
+    "Stop on ambiguous GitHub or git state.",
+    "Stop if a required CI check is missing or failing and cannot be resolved through triage.",
+    "Stop if a change would break v0.1.8 version/tag parity or require the deferred multi-provider scope."
+  ],
+  "reporting": { "updateUmbrella": true, "redactPatterns": [] }
+}
