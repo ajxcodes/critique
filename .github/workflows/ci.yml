@@ -41,6 +41,8 @@ jobs:
           node-version: 20
           cache: 'npm'
       - run: npm ci
+      - name: Verify version parity
+        run: node scripts/release-version.mjs verify
       - run: npm test
 
   tag:
@@ -51,24 +53,29 @@ jobs:
     permissions:
       contents: write
     outputs:
-      bumped: ${{ steps.auto-tag.outputs.bumped }}
-      new-tag: ${{ steps.auto-tag.outputs.new-tag }}
+      bumped: ${{ steps.prepare.outputs.bumped }}
+      new-tag: ${{ steps.prepare.outputs.new-tag }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
           token: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
-      - name: Run Auto-Tag
-        id: auto-tag
-        uses: ajxcodes/auto-tag@latest
-        with:
-          github-token: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
-          default-bump: patch
-          create-release: 'false'
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Prepare release version and tag
+        id: prepare
+        run: node scripts/release-version.mjs prepare --github-output "$GITHUB_OUTPUT"
+      - name: Push release commit and tag
+        if: steps.prepare.outputs.bumped == 'true'
+        run: |
+          git push origin HEAD:main
+          git push origin "refs/tags/${{ steps.prepare.outputs.new-tag }}"
 
   release:
     name: Build & Release
@@ -81,6 +88,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.tag.outputs.new-tag }}
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -88,6 +96,11 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
+
+      - name: Verify release tag matches version files
+        env:
+          RELEASE_TAG: ${{ needs.tag.outputs.new-tag }}
+        run: node scripts/release-version.mjs check "$RELEASE_TAG"
 
       - name: Install dependencies
         run: npm ci
