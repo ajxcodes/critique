@@ -23,7 +23,7 @@
     "prepack": "npm run build"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.0.0"
   },
   "author": "Alvin Jorrel Pascual <me@ajx.codes> (https://github.com/ajxcodes)",
   "license": "MIT",
@@ -51,7 +51,7 @@
     "@actions/github": "^6.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.13.9",
+    "@types/node": "^24.0.0",
     "@typescript-eslint/eslint-plugin": "^8.26.0",
     "@typescript-eslint/parser": "^8.26.0",
     "esbuild": "^0.25.0",
