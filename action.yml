@@ -63,9 +63,9 @@ runs:
   using: 'composite'
   steps:
     - name: Setup Node.js for Critique
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
-        node-version: 20
+        node-version: 24
 
     - name: Install & Build Critique
       shell: bash
