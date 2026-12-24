@@ -11,6 +11,7 @@ import {
   MSG_MISSING_API_KEY,
   MSG_CLEAN_DIFF_REVIEW
 } from '../domain/constants';
+import { validateCommitRange } from '../domain/commit-range';
 import { AiReviewReport } from '../domain/value-objects/ai-review-report';
 import { AiReviewOptions } from '../ports/ai-reviewer';
 import { CommandExecutorPort } from '../ports/command-executor';
@@ -67,6 +68,9 @@ export async function runCritiqueEngine(
     return AiReviewReport.bypassed('Bypassed by option');
   }
 
+  const commitRange =
+    options.commitRange !== undefined ? validateCommitRange(options.commitRange) : undefined;
+
   const apiKey = resolveGeminiApiKey(options.cwd, options.env);
   if (!apiKey) {
     return AiReviewReport.bypassed(MSG_MISSING_API_KEY);
@@ -88,6 +92,7 @@ export async function runCritiqueEngine(
     cwd,
     staged: options.staged,
     baseRef: options.baseRef,
+    commitRange,
     prNumber: options.prNumber
   });
 

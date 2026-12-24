@@ -7,7 +7,13 @@
 
 import { CommandExecutorPort } from '../ports/command-executor';
 import { ProcessCommandExecutor } from './process-command-executor';
-import { AI_REVIEWER_MAX_DIFF_CHARS } from '../domain/constants';
+import {
+  AI_REVIEWER_MAX_DIFF_CHARS,
+  COMMIT_RANGE_FIELD,
+  MSG_COMMIT_RANGE_GIT_FAILED
+} from '../domain/constants';
+import { validateCommitRange } from '../domain/commit-range';
+import { ValidationError } from '../domain/errors';
 
 export interface DiffProviderOptions {
   readonly cwd?: string;
@@ -30,6 +36,8 @@ export class DiffProvider {
   public async getDiff(options: DiffProviderOptions = {}): Promise<string> {
     const cwd = options.cwd || process.cwd();
     const maxChars = options.maxChars || AI_REVIEWER_MAX_DIFF_CHARS;
+    const commitRange =
+      options.commitRange !== undefined ? validateCommitRange(options.commitRange) : undefined;
 
     // 1. If PR number provided, use GitHub CLI `gh pr diff <number>`
     if (options.prNumber) {
@@ -46,8 +54,16 @@ export class DiffProvider {
     }
 
     // 3. If explicit commit range passed
-    if (options.commitRange) {
-      const res = await this.executor.execute(`git diff ${options.commitRange} -- . ${EXCLUDE_FLAGS}`, { cwd });
+    if (commitRange) {
+      const res = await this.executor.execute(`git diff ${commitRange} -- . ${EXCLUDE_FLAGS}`, { cwd });
+      if (res.exitCode !== 0) {
+        const stderr = res.stderr.trim();
+        throw new ValidationError(
+          COMMIT_RANGE_FIELD,
+          commitRange,
+          stderr ? `${MSG_COMMIT_RANGE_GIT_FAILED} ${stderr}` : MSG_COMMIT_RANGE_GIT_FAILED
+        );
+      }
       return this.truncate(res.stdout, maxChars);
     }
 

@@ -18,6 +18,7 @@ When the user asks you to perform a code review, run critique, evaluate changes,
    Append options to the resolver command based on user intent:
    - `--staged`: Review only staged git changes (`git diff --cached`).
    - `--base <branch>`: Review changes against a specific base branch or commit (e.g., `--base origin/main`).
+   - `-c, --commit <range>`: Review only changes within the specified non-empty git commit range (e.g., `--commit HEAD~1..HEAD`).
    - `--pr <num>`: Review a pull request by number using the GitHub CLI (`gh`).
    - `--strict`: Exit with code 1 if blocking or warning issues are detected.
    - `--json`: Output raw structured JSON instead of formatted Markdown.

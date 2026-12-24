@@ -26,7 +26,7 @@
     "critique": {
       "name": "critique",
       "description": "Run AI code review on uncommitted or pull request changes",
-      "usage": "/critique [--staged] [--base <ref>] [--pr <num>] [--json] [--strict]"
+      "usage": "/critique [--staged] [--base <ref>] [--commit <range>] [--pr <num>] [--json] [--strict]"
     }
   }
 }

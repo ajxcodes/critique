@@ -49,6 +49,9 @@ critique --staged
 # Review changes against a base branch/commit
 critique --base origin/main
 
+# Review changes within a non-empty git commit range
+critique --commit HEAD~1..HEAD
+
 # Review a pull request by number via GitHub CLI
 critique --pr 42
 
@@ -156,6 +159,7 @@ Once linked, Antigravity agents can invoke Critique automatically or via slash c
   /critique
   /critique --staged
   /critique --base origin/main
+  /critique --commit HEAD~1..HEAD
   /critique --pr 42
   ```
 

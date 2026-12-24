@@ -167,6 +167,19 @@ export const REGEX_WORKFLOW_PROMPT = /const\s+prompt\s*=\s*`([\s\S]*?)`;/;
 export const REGEX_SEVERITY = /^(critical|error|warning|suggestion|info)$/i;
 export const REGEX_CONFIDENCE = /^(high|medium|low)$/i;
 
+// Commit Range Validation
+export const COMMIT_RANGE_FIELD = 'commitRange' as const;
+export const COMMIT_RANGE_SEPARATOR = '..' as const;
+export const COMMIT_RANGE_SEPARATOR_THREE_DOT = '...' as const;
+export const REGEX_COMMIT_RANGE_WHITESPACE = /\s/;
+export const REGEX_COMMIT_RANGE_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_.\/~^@{}+-]*$/;
+export const MSG_COMMIT_RANGE_REQUIRED =
+  'A non-empty commit range is required (for example: HEAD~1..HEAD).' as const;
+export const MSG_COMMIT_RANGE_INVALID =
+  'Commit range must be a single git revision or a range using ".." or "..." with safe ref segments (for example: HEAD~1..HEAD).' as const;
+export const MSG_COMMIT_RANGE_GIT_FAILED =
+  'Failed to compute git diff for commit range.' as const;
+
 // Presentation & Output Constants
 // In bundled builds, version is injected at build time from package.json via esbuild define.
 // In test/non-bundled environments (e.g. Vitest), falls back to reading package.json directly.

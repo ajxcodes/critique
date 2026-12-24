@@ -1,10 +1,14 @@
 import { describe, test, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   parseCliArguments,
   printHelp,
   runCritiqueCli
 } from '../../src/presentation/critique-cli';
 import { CRITIQUE_VERSION } from '../../src/domain/constants';
+
+const rootDir = path.resolve(__dirname, '../../');
 
 describe('Critique CLI Argument Parsing', () => {
   test('parses default empty arguments', () => {
@@ -61,6 +65,33 @@ describe('Critique CLI Argument Parsing', () => {
     expect(parsed.strict).toBe(true);
     expect(parsed.timeoutMs).toBe(45000);
     expect(parsed.json).toBe(true);
+  });
+
+  test('parses -c shorthand into commitRange', () => {
+    const parsed = parseCliArguments(['node', 'critique', '-c', 'HEAD~1..HEAD']);
+    expect(parsed.commitRange).toBe('HEAD~1..HEAD');
+  });
+
+  test('rejects missing, empty, flag-like, and malformed commit ranges', () => {
+    expect(() => parseCliArguments(['node', 'critique', '--commit'])).toThrow(/commitRange/);
+    expect(() => parseCliArguments(['node', 'critique', '--commit', ''])).toThrow(/commitRange/);
+    expect(() => parseCliArguments(['node', 'critique', '--commit', '--staged'])).toThrow(/commitRange/);
+    expect(() => parseCliArguments(['node', 'critique', '-c', '..'])).toThrow(/commitRange/);
+  });
+
+  test('help and docs document --commit/-c range behavior', () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    printHelp();
+    const helpOutput = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+    logSpy.mockRestore();
+    const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+    const skill = fs.readFileSync(path.join(rootDir, 'skills', 'critique', 'SKILL.md'), 'utf-8');
+    const plugin = JSON.parse(fs.readFileSync(path.join(rootDir, 'plugin.json'), 'utf-8'));
+
+    expect(helpOutput).toContain('-c, --commit <range>');
+    expect(readme).toContain('critique --commit HEAD~1..HEAD');
+    expect(skill).toContain('--commit <range>');
+    expect(plugin.commands.critique.usage).toContain('--commit <range>');
   });
 
   test('parses --version and -v flags', () => {

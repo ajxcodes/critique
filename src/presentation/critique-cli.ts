@@ -8,16 +8,19 @@
 import { AiReviewOptions } from '../ports/ai-reviewer';
 import { runCritiqueEngine } from '../application/run-critique';
 import {
+  COMMIT_RANGE_FIELD,
   CRITIQUE_VERSION,
   EXIT_CODE_SUCCESS,
-  EXIT_CODE_FAILURE
+  EXIT_CODE_FAILURE,
+  MSG_COMMIT_RANGE_REQUIRED
 } from '../domain/constants';
+import { validateCommitRange } from '../domain/commit-range';
+import { ValidationError } from '../domain/errors';
 
 export interface CliArguments extends AiReviewOptions {
   readonly json?: boolean;
   readonly help?: boolean;
   readonly version?: boolean;
-  readonly commitRange?: string;
 }
 
 export function parseCliArguments(argv: string[]): CliArguments {
@@ -52,8 +55,13 @@ export function parseCliArguments(argv: string[]): CliArguments {
       if (Number.isSafeInteger(parsed) && parsed > 0) {
         prNumber = parsed;
       }
-    } else if ((arg === '--commit' || arg === '-c') && i + 1 < args.length) {
-      commitRange = args[++i];
+    } else if (arg === '--commit' || arg === '-c') {
+      const value = i + 1 < args.length ? args[i + 1] : undefined;
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError(COMMIT_RANGE_FIELD, value, MSG_COMMIT_RANGE_REQUIRED);
+      }
+      commitRange = validateCommitRange(value);
+      i++;
     } else if (arg === '--standards' && i + 1 < args.length) {
       standardsPath = args[++i];
     } else if (arg === '--timeout' && i + 1 < args.length) {
@@ -89,7 +97,7 @@ Options:
   -s, --staged           Review staged changes only (git diff --cached)
   -b, --base <ref>       Review changes against a base branch/commit (git diff <ref>...HEAD)
   -p, --pr <number>      Review a pull request by number (via 'gh pr diff')
-  -c, --commit <range>   Review changes within a git commit range (e.g. HEAD~1..HEAD)
+  -c, --commit <range>   Review changes within a non-empty git commit range (e.g. HEAD~1..HEAD)
       --standards <path> Custom path to markdown review standards document
       --strict           Exit with code 1 if blocking review issues (critical/error) exist
       --json             Output review results in structured JSON format
@@ -113,22 +121,23 @@ Environment:
 }
 
 export async function runCritiqueCli(argv: string[] = process.argv): Promise<number> {
-  const parsedArgs = parseCliArguments(argv);
-
-  if (parsedArgs.help) {
-    printHelp();
-    return EXIT_CODE_SUCCESS;
-  }
-
-  if (parsedArgs.version) {
-    console.log(`critique v${CRITIQUE_VERSION}`);
-    return EXIT_CODE_SUCCESS;
-  }
-
   try {
+    const parsedArgs = parseCliArguments(argv);
+
+    if (parsedArgs.help) {
+      printHelp();
+      return EXIT_CODE_SUCCESS;
+    }
+
+    if (parsedArgs.version) {
+      console.log(`critique v${CRITIQUE_VERSION}`);
+      return EXIT_CODE_SUCCESS;
+    }
+
     const report = await runCritiqueEngine({
       staged: parsedArgs.staged,
       baseRef: parsedArgs.baseRef,
+      commitRange: parsedArgs.commitRange,
       prNumber: parsedArgs.prNumber,
       timeoutMs: parsedArgs.timeoutMs,
       standardsPath: parsedArgs.standardsPath,

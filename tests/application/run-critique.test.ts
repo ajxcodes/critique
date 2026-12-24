@@ -11,8 +11,10 @@ import {
 
 class MockExecutor implements CommandExecutorPort {
   public diffOutput: string = '';
+  public executedCommands: string[] = [];
 
-  public async execute(_command: string): Promise<any> {
+  public async execute(command: string): Promise<any> {
+    this.executedCommands.push(command);
     return {
       exitCode: 0,
       stdout: this.diffOutput,
@@ -104,6 +106,22 @@ describe('runCritiqueEngine Application Service', () => {
     expect(report.findings.length).toBe(1);
     expect(report.findings[0].severity).toBe('info');
     expect(report.isPassing()).toBe(true);
+  });
+
+  test('forwards commitRange to DiffProvider', async () => {
+    const executor = new MockExecutor();
+    executor.diffOutput = '';
+
+    await runCritiqueEngine(
+      { commitRange: 'HEAD~1..HEAD', env: { GEMINI_API_KEY: 'test-fake-key' } },
+      { commandExecutor: executor }
+    );
+
+    expect(executor.executedCommands[0]).toContain('git diff HEAD~1..HEAD -- .');
+  });
+
+  test('rejects malformed commitRange before querying Gemini', async () => {
+    await expect(runCritiqueEngine({ commitRange: '..' })).rejects.toThrow(/commitRange/);
   });
 
   test('sends canonical prompt with severity rubric to Gemini', async () => {
