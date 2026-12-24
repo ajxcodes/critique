@@ -11,7 +11,6 @@ bin/
 # Antigravity Persistent Plans & Local State
 artifacts/plans/
 .agyloop/
-prompts/
 
 # codeloop / codeloop ephemeral runtime state
 !.agyloop/

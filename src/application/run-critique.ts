@@ -32,6 +32,11 @@ export interface CritiqueEngineDependencies {
   readonly sleepFn?: (ms: number) => Promise<void>;
 }
 
+/**
+ * Assembles the review prompt sent to the model. The canonical
+ * DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION is the single prompt source of truth and
+ * is always prepended here; no separate prompt definition may be introduced.
+ */
 export function buildCritiquePrompt(
   diffText: string,
   standardsContent?: string | null,
