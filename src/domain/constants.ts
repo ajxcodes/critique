@@ -83,7 +83,18 @@ export const FAIL_ON_SEVERITY_CRITICAL = 'critical';
 export const FAIL_ON_SEVERITY_ERROR = 'error';
 export const FAIL_ON_SEVERITY_WARNING = 'warning';
 export const FAIL_ON_SEVERITY_NONE = 'none';
+export const FAIL_ON_SEVERITY_LEVELS = Object.freeze([
+  FAIL_ON_SEVERITY_CRITICAL,
+  FAIL_ON_SEVERITY_ERROR,
+  FAIL_ON_SEVERITY_WARNING,
+  FAIL_ON_SEVERITY_NONE
+] as const);
+export type FailOnSeverity = typeof FAIL_ON_SEVERITY_LEVELS[number];
 export const DEFAULT_FAIL_ON_SEVERITY = FAIL_ON_SEVERITY_ERROR;
+export const MSG_FAIL_ON_SEVERITY_REQUIRED =
+  'A fail-on-severity value is required (critical, error, warning, or none).' as const;
+export const MSG_INVALID_FAIL_ON_SEVERITY =
+  `Fail-on-severity must be one of: ${FAIL_ON_SEVERITY_LEVELS.join(', ')}.` as const;
 
 // Severity Icons & Headers
 export const SEVERITY_ICON_CRITICAL = '🔴' as const;

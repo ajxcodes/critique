@@ -4,6 +4,7 @@
 
 export * from './constants';
 export * from './commit-range';
+export * from './fail-on-severity';
 export * from './errors';
 export * from './value-objects/review-confidence';
 export * from './value-objects/ai-review-finding';

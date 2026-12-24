@@ -71,7 +71,7 @@ export async function runCritiqueEngine(
   const commitRange =
     options.commitRange !== undefined ? validateCommitRange(options.commitRange) : undefined;
 
-  const apiKey = resolveGeminiApiKey(options.cwd, options.env);
+  const apiKey = options.apiKey || resolveGeminiApiKey(options.cwd, options.env);
   if (!apiKey) {
     return AiReviewReport.bypassed(MSG_MISSING_API_KEY);
   }
@@ -93,7 +93,8 @@ export async function runCritiqueEngine(
     staged: options.staged,
     baseRef: options.baseRef,
     commitRange,
-    prNumber: options.prNumber
+    prNumber: options.prNumber,
+    maxChars: options.maxDiffChars
   });
 
   if (!diffText || !diffText.trim()) {
@@ -101,9 +102,9 @@ export async function runCritiqueEngine(
   }
 
   const standardsResult = standardsResolver.resolve(cwd, options.standardsPath);
-  const prompt = buildCritiquePrompt(diffText, standardsResult.content);
+  const prompt = buildCritiquePrompt(diffText, standardsResult.content, options.previousThreadsText);
 
-  const githubToken = resolveGitHubToken(cwd, options.env);
+  const githubToken = options.githubToken || resolveGitHubToken(cwd, options.env);
 
   const queryResult = await geminiClient.query(prompt, apiKey, {
     timeoutMs: options.timeoutMs,

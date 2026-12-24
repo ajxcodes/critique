@@ -94,6 +94,22 @@ describe('Critique CLI Argument Parsing', () => {
     expect(plugin.commands.critique.usage).toContain('--commit <range>');
   });
 
+  test('help text, README, skill, and plugin usage document --fail-on-severity', () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    printHelp();
+    const helpOutput = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+    logSpy.mockRestore();
+    const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8');
+    const skill = fs.readFileSync(path.join(rootDir, 'skills', 'critique', 'SKILL.md'), 'utf-8');
+    const plugin = JSON.parse(fs.readFileSync(path.join(rootDir, 'plugin.json'), 'utf-8'));
+
+    expect(helpOutput).toContain('--fail-on-severity <level>');
+    expect(helpOutput).toContain('--strict');
+    expect(readme).toContain('--fail-on-severity <level>');
+    expect(skill).toContain('--fail-on-severity');
+    expect(plugin.commands.critique.usage).toContain('--fail-on-severity');
+  });
+
   test('parses --version and -v flags', () => {
     const parsedLong = parseCliArguments(['node', 'critique', '--version']);
     expect(parsedLong.version).toBe(true);

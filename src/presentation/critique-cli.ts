@@ -12,15 +12,21 @@ import {
   CRITIQUE_VERSION,
   EXIT_CODE_SUCCESS,
   EXIT_CODE_FAILURE,
-  MSG_COMMIT_RANGE_REQUIRED
+  FAIL_ON_SEVERITY_ERROR,
+  FAIL_ON_SEVERITY_NONE,
+  FailOnSeverity,
+  MSG_COMMIT_RANGE_REQUIRED,
+  MSG_FAIL_ON_SEVERITY_REQUIRED
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
+import { evaluateFailureThreshold, parseFailOnSeverity } from '../domain/fail-on-severity';
 import { ValidationError } from '../domain/errors';
 
 export interface CliArguments extends AiReviewOptions {
   readonly json?: boolean;
   readonly help?: boolean;
   readonly version?: boolean;
+  readonly failOnSeverity?: FailOnSeverity;
 }
 
 export function parseCliArguments(argv: string[]): CliArguments {
@@ -35,6 +41,7 @@ export function parseCliArguments(argv: string[]): CliArguments {
   let strict = false;
   let timeoutMs: number | undefined;
   let standardsPath: string | undefined;
+  let failOnSeverity: FailOnSeverity | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -48,6 +55,20 @@ export function parseCliArguments(argv: string[]): CliArguments {
       version = true;
     } else if (arg === '--strict') {
       strict = true;
+    } else if (arg === '--fail-on-severity' || arg.startsWith('--fail-on-severity=')) {
+      let value: string | undefined;
+      if (arg.startsWith('--fail-on-severity=')) {
+        value = arg.slice('--fail-on-severity='.length);
+      } else {
+        value = i + 1 < args.length ? args[i + 1] : undefined;
+        if (value !== undefined && value !== '' && !value.startsWith('-')) {
+          i++;
+        }
+      }
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError('failOnSeverity', value, MSG_FAIL_ON_SEVERITY_REQUIRED);
+      }
+      failOnSeverity = parseFailOnSeverity(value);
     } else if ((arg === '--base' || arg === '-b') && i + 1 < args.length) {
       baseRef = args[++i];
     } else if ((arg === '--pr' || arg === '-p') && i + 1 < args.length) {
@@ -82,7 +103,8 @@ export function parseCliArguments(argv: string[]): CliArguments {
     version,
     strict,
     timeoutMs,
-    standardsPath
+    standardsPath,
+    failOnSeverity
   };
 }
 
@@ -99,7 +121,11 @@ Options:
   -p, --pr <number>      Review a pull request by number (via 'gh pr diff')
   -c, --commit <range>   Review changes within a non-empty git commit range (e.g. HEAD~1..HEAD)
       --standards <path> Custom path to markdown review standards document
-      --strict           Exit with code 1 if blocking review issues (critical/error) exist
+      --fail-on-severity <level>
+                         Exit with code 1 when findings meet the severity threshold
+                         (critical, error, warning, none; default: none)
+      --strict           Equivalent to --fail-on-severity error (fails on blocking
+                         critical/error findings)
       --json             Output review results in structured JSON format
       --timeout <ms>     Request timeout in milliseconds (default: 60000)
   -v, --version          Show version number and exit
@@ -150,7 +176,15 @@ export async function runCritiqueCli(argv: string[] = process.argv): Promise<num
       console.log(report.formatMarkdownReport());
     }
 
-    if (parsedArgs.strict && report.hasBlockingIssues()) {
+    const threshold = evaluateFailureThreshold(report, {
+      failOnSeverity:
+        parsedArgs.failOnSeverity ??
+        (parsedArgs.strict ? FAIL_ON_SEVERITY_ERROR : FAIL_ON_SEVERITY_NONE),
+      strict: parsedArgs.strict
+    });
+
+    if (threshold.failed) {
+      console.error(threshold.message);
       return EXIT_CODE_FAILURE;
     }
 

@@ -198,6 +198,20 @@ describe('runGitHubAction', () => {
     );
   });
 
+  test('fail_on_severity: invalid value fails action with validation error and skips Gemini', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['fail_on_severity'] = 'bogus';
+
+    setupGeminiResponse([]);
+
+    await runGitHubAction();
+
+    expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringContaining("Validation failed for field 'failOnSeverity'")
+    );
+    expect(GeminiClient.prototype.query).not.toHaveBeenCalled();
+  });
+
   test('defaults to fail_on_severity: "error" when input is omitted', async () => {
     inputs['gemini_api_key'] = 'fake-key';
 
