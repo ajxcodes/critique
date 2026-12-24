@@ -206,9 +206,17 @@ Context & Review Standards:
 - You MUST carefully review the code changes in the diff.
 - Verify adherence to repository standards and architectural patterns.
 - Ensure you provide inline comments for any logic flaws, security vulnerabilities, performance regressions, or incorrect API usage.
-- Categorize comment severity strictly as "critical", "error", "warning", "suggestion", or "info".
-- Any "critical" or "error" comment indicates a blocking issue.
 - Avoid nitpicks on unchanged code.
+
+Severity Impact Rubric:
+- Severity describes the impact of a real defect if it is real — not the criticality of the file, line, or surrounding code where the comment is anchored.
+- "critical": the change introduces a severe defect (for example data loss, security vulnerability, crash, or broken core behavior) that must block merging.
+- "error": the change introduces a real defect or violates an explicit requirement or standard that must block merging.
+- "warning": a likely defect or risk that does not block merging until confirmed.
+- "suggestion": an optional improvement or refactor with no correctness impact.
+- "info": a neutral note, observation, or confirmation with no defect.
+- Affirmations and confirmations (for example "this looks correct" or "verified this is handled") are at most "info" regardless of how critical the touched line is; never emit an affirmation or confirmation as a blocking severity ("critical" or "error"), and do not assign them "warning" or "suggestion".
+- Any "critical" or "error" comment indicates a blocking issue. Only assign those severities to a real, actionable defect with concrete failure impact.
 
 You must respond with a SINGLE JSON object with the following structure:
 {
