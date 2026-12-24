@@ -9,6 +9,7 @@ export interface AiReviewOptions {
   readonly cwd?: string;
   readonly staged?: boolean;
   readonly baseRef?: string;
+  readonly commitRange?: string;
   readonly prNumber?: number;
   readonly timeoutMs?: number;
   readonly env?: Readonly<Record<string, string | undefined>>;
