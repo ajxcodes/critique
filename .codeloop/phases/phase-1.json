@@ -142,6 +142,7 @@
     "Keep the working tree clean between issues.",
     "Stay within the ordered issue list; do not start a later issue before the previous one is closed.",
     "Target the v0.1.8 patch release: keep package.json, plugin.json, README, and release labels consistent with 0.1.8.",
+    "Use conventional commit types fix, chore, refactor, or docs (not feat) for Phase 1 so codeloop computes release:patch for v0.1.8.",
     "Phase 1 is hardening only; do not migrate or start the multi-provider backlog from ajxcodes/projects #82/#101-#105."
   ],
   "stopConditions": [
