@@ -16,6 +16,10 @@ export interface AiReviewOptions {
   readonly bypass?: boolean;
   readonly standardsPath?: string;
   readonly strict?: boolean;
+  readonly apiKey?: string;
+  readonly githubToken?: string;
+  readonly maxDiffChars?: number;
+  readonly previousThreadsText?: string;
 }
 
 export interface AiReviewerResolution {

@@ -20,7 +20,8 @@ When the user asks you to perform a code review, run critique, evaluate changes,
    - `--base <branch>`: Review changes against a specific base branch or commit (e.g., `--base origin/main`).
    - `-c, --commit <range>`: Review only changes within the specified non-empty git commit range (e.g., `--commit HEAD~1..HEAD`).
    - `--pr <num>`: Review a pull request by number using the GitHub CLI (`gh`).
-   - `--strict`: Exit with code 1 if blocking or warning issues are detected.
+   - `--fail-on-severity <level>`: Exit with code 1 when findings meet the severity threshold (`critical`, `error`, `warning`, or `none`; default: `none`).
+   - `--strict`: Equivalent to `--fail-on-severity error` (exit with code 1 for blocking critical/error findings).
    - `--json`: Output raw structured JSON instead of formatted Markdown.
 
 3. **Output Presentation**:

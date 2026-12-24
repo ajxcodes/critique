@@ -58,7 +58,12 @@ critique --pr 42
 # Output structured JSON
 critique --json
 
+# Fail with exit code 1 when findings meet a severity threshold
+# Levels: critical, error, warning, none (default: none)
+critique --fail-on-severity <level>
+
 # Fail with exit code 1 if blocking issues are found
+# (--strict is equivalent to --fail-on-severity error)
 critique --strict
 ```
 
@@ -102,7 +107,10 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           strict: false
+          fail_on_severity: error
 ```
+
+The `fail_on_severity` input accepts `critical`, `error`, `warning`, or `none` (default: `error`). The `strict` input remains supported and fails on blocking (critical/error) findings, taking precedence when both are supplied.
  
 ### Local CI Testing with `act`
 
