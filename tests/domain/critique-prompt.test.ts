@@ -34,6 +34,15 @@ describe('Canonical review prompt', () => {
     }
   });
 
+  test('restricts no-change findings and already-satisfied suggestions to info', () => {
+    const prompt = DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION;
+
+    expect(prompt).toMatch(/If a finding requests no change/i);
+    expect(prompt).toMatch(/already-satisfied suggestion/i);
+    expect(prompt).toMatch(/label it "info" or omit it/i);
+    expect(prompt).toMatch(/never assign it "critical", "error", "warning", or "suggestion"/i);
+  });
+
   test('keeps prompt JSON schema keys aligned with the review report parser', () => {
     const schema = extractPromptSchema();
 

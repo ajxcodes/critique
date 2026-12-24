@@ -216,6 +216,7 @@ Severity Impact Rubric:
 - "suggestion": an optional improvement or refactor with no correctness impact.
 - "info": a neutral note, observation, or confirmation with no defect.
 - Affirmations and confirmations (for example "this looks correct" or "verified this is handled") are at most "info" regardless of how critical the touched line is; never emit an affirmation or confirmation as a blocking severity ("critical" or "error"), and do not assign them "warning" or "suggestion".
+- If a finding requests no change (including an affirmation, confirmation, or already-satisfied suggestion), label it "info" or omit it; never assign it "critical", "error", "warning", or "suggestion".
 - Any "critical" or "error" comment indicates a blocking issue. Only assign those severities to a real, actionable defect with concrete failure impact.
 
 You must respond with a SINGLE JSON object with the following structure:
