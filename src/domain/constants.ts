@@ -272,6 +272,24 @@ export const AI_SUMMARY_START_MARKER = '<!-- AI_SUMMARY_START -->' as const;
 export const AI_SUMMARY_END_MARKER = '<!-- AI_SUMMARY_END -->' as const;
 export const AI_SUGGESTION_PREFIX = '🤖 **Critique AI Suggestion**' as const;
 
+// Finding Fingerprint & Comment Authorship
+export const FINGERPRINT_MARKER_PREFIX = '<!-- critique:fingerprint:' as const;
+export const FINGERPRINT_MARKER_SUFFIX = ' -->' as const;
+export const REGEX_FINGERPRINT_MARKER = /<!--\s*critique:fingerprint:([0-9a-f]{64})\s*-->/i;
+export const CRITIQUE_COMMENT_MARKERS = Object.freeze([
+  'Critique AI Suggestion',
+  'Antigravity AI Suggestion',
+  'Powered by Google Gemini',
+  'Powered by Critique AI'
+] as const);
+export const BOT_LOGIN_SUFFIX = '[bot]' as const;
+export const DEFAULT_BOT_AUTHORS = Object.freeze([
+  'github-actions[bot]',
+  'github-actions',
+  'critique[bot]',
+  'critique-ai[bot]'
+] as const);
+
 // Default System Instructions
 export const DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION = `You are Critique, an expert senior software engineer and quality gatekeeper conducting a code review.
 

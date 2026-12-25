@@ -34,7 +34,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/domain/constants.ts
-var MODEL_GEMINI_3_5_FLASH_LITE, MODEL_GEMINI_3_5_FLASH, MODEL_GEMINI_2_5_FLASH, MODEL_GEMINI_2_5_PRO, AI_REVIEWER_MODELS, MODEL_COPILOT_GPT_4O, COPILOT_API_URL, GEMINI_API_BASE_URL, AI_REVIEWER_DEFAULT_TEMPERATURE, AI_REVIEWER_DEFAULT_MIME_TYPE, AI_REVIEWER_DEFAULT_TIMEOUT_MS, AI_REVIEWER_RETRY_DELAY_MS, AI_REVIEWER_MAX_DIFF_CHARS, AI_REVIEWER_MAX_PR_DIFF_CHARS, AI_REVIEWER_MAX_FILE_DIFF_CHARS, ENV_VAR_MAX_DIFF_CHARS, ENV_VAR_MAX_FILE_DIFF_CHARS, DIFF_SECTION_SEPARATOR, DIFF_OMIT_REASON_FILE_BUDGET, DIFF_OMIT_REASON_TOTAL_BUDGET, DIFF_OMIT_REASONS, DIFF_COVERAGE_STATUS_FULL, DIFF_COVERAGE_STATUS_PARTIAL, DIFF_COVERAGE_STATUSES, MSG_MAX_DIFF_CHARS_REQUIRED, MSG_MAX_DIFF_CHARS_INVALID, MSG_MAX_FILE_DIFF_CHARS_REQUIRED, MSG_MAX_FILE_DIFF_CHARS_INVALID, MSG_DIFF_BUDGET_ALL_FILES_DEFERRED, MSG_DIFF_COVERAGE_FULL_PREFIX, MSG_DIFF_COVERAGE_PARTIAL_PREFIX, MSG_DIFF_COVERAGE_PARTIAL_EXPLANATION_PREFIX, MSG_DIFF_COVERAGE_OMITTED_FILES_HEADER, HTTP_STATUS_OK, HTTP_STATUS_TOO_MANY_REQUESTS, HTTP_STATUS_SERVICE_UNAVAILABLE, STANDARD_CANDIDATE_PATHS, CONFIDENCE_HIGH, CONFIDENCE_MEDIUM, CONFIDENCE_LOW, REVIEW_CONFIDENCE_LEVELS, SEVERITY_CRITICAL, SEVERITY_ERROR, SEVERITY_WARNING, SEVERITY_SUGGESTION, SEVERITY_INFO, REVIEW_SEVERITIES, FAIL_ON_SEVERITY_CRITICAL, FAIL_ON_SEVERITY_ERROR, FAIL_ON_SEVERITY_WARNING, FAIL_ON_SEVERITY_NONE, FAIL_ON_SEVERITY_LEVELS, DEFAULT_FAIL_ON_SEVERITY, MSG_FAIL_ON_SEVERITY_REQUIRED, MSG_INVALID_FAIL_ON_SEVERITY, SEVERITY_ICON_CRITICAL, SEVERITY_ICON_ERROR, SEVERITY_ICON_WARNING, SEVERITY_ICON_SUGGESTION, SEVERITY_ICON_INFO, SEVERITY_ICONS, SEVERITY_HEADERS, VERDICT_APPROVED, VERDICT_CHANGES_REQUESTED, REVIEW_VERDICTS, TOKEN_REVIEW_STATUS, TOKEN_REVIEW_SUMMARY, TOKEN_UNFULFILLED_AC, TOKEN_REMEDIATION_GUIDANCE, REGEX_REVIEW_STATUS_TOKEN, REGEX_REVIEW_SUMMARY_TOKEN, REGEX_UNFULFILLED_AC_TOKEN, REGEX_REMEDIATION_GUIDANCE_TOKEN, HEADER_REVIEW_VERDICT_REPORT, LABEL_REVIEW_STATUS, LABEL_REVIEW_SUMMARY, LABEL_UNFULFILLED_AC, LABEL_REMEDIATION_GUIDANCE, SECTION_REVIEW_SELF_CORRECTION_TITLE, RESOLVER_SOURCE_BUNDLED, RESOLVER_SOURCE_USER_LOCAL, RESOLVER_SOURCE_SYSTEM_PATH, RESOLVER_SOURCE_NONE, RESOLVER_SOURCES, ENV_VAR_GEMINI_API_KEY, ENV_VAR_GITHUB_TOKEN, ENV_FILE_NAME, PATH_BUNDLED_CRITIQUE_JS, PATH_USER_LOCAL_CRITIQUE, PATH_USER_LOCAL_LEGACY, REGEX_ENV_KEY_VAL, REGEX_JSON_CODE_BLOCK, REGEX_WORKFLOW_PROMPT, REGEX_SEVERITY, REGEX_CONFIDENCE, COMMIT_RANGE_FIELD, COMMIT_RANGE_SEPARATOR, COMMIT_RANGE_SEPARATOR_THREE_DOT, REGEX_COMMIT_RANGE_WHITESPACE, REGEX_COMMIT_RANGE_SEGMENT, MSG_COMMIT_RANGE_REQUIRED, MSG_COMMIT_RANGE_INVALID, MSG_COMMIT_RANGE_GIT_FAILED, DIFF_MODE_WORKING_TREE, DIFF_MODE_STAGED, DIFF_MODE_BASE, DIFF_MODE_COMMIT_RANGE, DIFF_MODE_PR, DIFF_PROVENANCE_HEADER_PREFIX, CRITIQUE_VERSION, EXIT_CODE_SUCCESS, EXIT_CODE_FAILURE, BANNER_REVIEW_TITLE, BANNER_CODE_COMMENTS, BANNER_SUMMARY, MSG_NO_DIFF_FOUND, MSG_CLEAN_DIFF_REVIEW, DIFF_HEADER_INCLUDE_UNTRACKED, MSG_NO_ISSUES_FOUND, MSG_MISSING_API_KEY, MSG_ALL_MODELS_FAILED, DEFAULT_NO_UNRESOLVED_THREADS_TEXT, AI_SUMMARY_START_MARKER, AI_SUMMARY_END_MARKER, AI_SUGGESTION_PREFIX, DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION;
+var MODEL_GEMINI_3_5_FLASH_LITE, MODEL_GEMINI_3_5_FLASH, MODEL_GEMINI_2_5_FLASH, MODEL_GEMINI_2_5_PRO, AI_REVIEWER_MODELS, MODEL_COPILOT_GPT_4O, COPILOT_API_URL, GEMINI_API_BASE_URL, AI_REVIEWER_DEFAULT_TEMPERATURE, AI_REVIEWER_DEFAULT_MIME_TYPE, AI_REVIEWER_DEFAULT_TIMEOUT_MS, AI_REVIEWER_RETRY_DELAY_MS, AI_REVIEWER_MAX_DIFF_CHARS, AI_REVIEWER_MAX_PR_DIFF_CHARS, AI_REVIEWER_MAX_FILE_DIFF_CHARS, ENV_VAR_MAX_DIFF_CHARS, ENV_VAR_MAX_FILE_DIFF_CHARS, DIFF_SECTION_SEPARATOR, DIFF_OMIT_REASON_FILE_BUDGET, DIFF_OMIT_REASON_TOTAL_BUDGET, DIFF_OMIT_REASONS, DIFF_COVERAGE_STATUS_FULL, DIFF_COVERAGE_STATUS_PARTIAL, DIFF_COVERAGE_STATUSES, MSG_MAX_DIFF_CHARS_REQUIRED, MSG_MAX_DIFF_CHARS_INVALID, MSG_MAX_FILE_DIFF_CHARS_REQUIRED, MSG_MAX_FILE_DIFF_CHARS_INVALID, MSG_DIFF_BUDGET_ALL_FILES_DEFERRED, MSG_DIFF_COVERAGE_FULL_PREFIX, MSG_DIFF_COVERAGE_PARTIAL_PREFIX, MSG_DIFF_COVERAGE_PARTIAL_EXPLANATION_PREFIX, MSG_DIFF_COVERAGE_OMITTED_FILES_HEADER, HTTP_STATUS_OK, HTTP_STATUS_TOO_MANY_REQUESTS, HTTP_STATUS_SERVICE_UNAVAILABLE, STANDARD_CANDIDATE_PATHS, CONFIDENCE_HIGH, CONFIDENCE_MEDIUM, CONFIDENCE_LOW, REVIEW_CONFIDENCE_LEVELS, SEVERITY_CRITICAL, SEVERITY_ERROR, SEVERITY_WARNING, SEVERITY_SUGGESTION, SEVERITY_INFO, REVIEW_SEVERITIES, FAIL_ON_SEVERITY_CRITICAL, FAIL_ON_SEVERITY_ERROR, FAIL_ON_SEVERITY_WARNING, FAIL_ON_SEVERITY_NONE, FAIL_ON_SEVERITY_LEVELS, DEFAULT_FAIL_ON_SEVERITY, MSG_FAIL_ON_SEVERITY_REQUIRED, MSG_INVALID_FAIL_ON_SEVERITY, SEVERITY_ICON_CRITICAL, SEVERITY_ICON_ERROR, SEVERITY_ICON_WARNING, SEVERITY_ICON_SUGGESTION, SEVERITY_ICON_INFO, SEVERITY_ICONS, SEVERITY_HEADERS, VERDICT_APPROVED, VERDICT_CHANGES_REQUESTED, REVIEW_VERDICTS, TOKEN_REVIEW_STATUS, TOKEN_REVIEW_SUMMARY, TOKEN_UNFULFILLED_AC, TOKEN_REMEDIATION_GUIDANCE, REGEX_REVIEW_STATUS_TOKEN, REGEX_REVIEW_SUMMARY_TOKEN, REGEX_UNFULFILLED_AC_TOKEN, REGEX_REMEDIATION_GUIDANCE_TOKEN, HEADER_REVIEW_VERDICT_REPORT, LABEL_REVIEW_STATUS, LABEL_REVIEW_SUMMARY, LABEL_UNFULFILLED_AC, LABEL_REMEDIATION_GUIDANCE, SECTION_REVIEW_SELF_CORRECTION_TITLE, RESOLVER_SOURCE_BUNDLED, RESOLVER_SOURCE_USER_LOCAL, RESOLVER_SOURCE_SYSTEM_PATH, RESOLVER_SOURCE_NONE, RESOLVER_SOURCES, ENV_VAR_GEMINI_API_KEY, ENV_VAR_GITHUB_TOKEN, ENV_FILE_NAME, PATH_BUNDLED_CRITIQUE_JS, PATH_USER_LOCAL_CRITIQUE, PATH_USER_LOCAL_LEGACY, REGEX_ENV_KEY_VAL, REGEX_JSON_CODE_BLOCK, REGEX_WORKFLOW_PROMPT, REGEX_SEVERITY, REGEX_CONFIDENCE, COMMIT_RANGE_FIELD, COMMIT_RANGE_SEPARATOR, COMMIT_RANGE_SEPARATOR_THREE_DOT, REGEX_COMMIT_RANGE_WHITESPACE, REGEX_COMMIT_RANGE_SEGMENT, MSG_COMMIT_RANGE_REQUIRED, MSG_COMMIT_RANGE_INVALID, MSG_COMMIT_RANGE_GIT_FAILED, DIFF_MODE_WORKING_TREE, DIFF_MODE_STAGED, DIFF_MODE_BASE, DIFF_MODE_COMMIT_RANGE, DIFF_MODE_PR, DIFF_PROVENANCE_HEADER_PREFIX, CRITIQUE_VERSION, EXIT_CODE_SUCCESS, EXIT_CODE_FAILURE, BANNER_REVIEW_TITLE, BANNER_CODE_COMMENTS, BANNER_SUMMARY, MSG_NO_DIFF_FOUND, MSG_CLEAN_DIFF_REVIEW, DIFF_HEADER_INCLUDE_UNTRACKED, MSG_NO_ISSUES_FOUND, MSG_MISSING_API_KEY, MSG_ALL_MODELS_FAILED, DEFAULT_NO_UNRESOLVED_THREADS_TEXT, AI_SUMMARY_START_MARKER, AI_SUMMARY_END_MARKER, AI_SUGGESTION_PREFIX, FINGERPRINT_MARKER_PREFIX, FINGERPRINT_MARKER_SUFFIX, REGEX_FINGERPRINT_MARKER, CRITIQUE_COMMENT_MARKERS, BOT_LOGIN_SUFFIX, DEFAULT_BOT_AUTHORS, DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION;
 var init_constants = __esm({
   "src/domain/constants.ts"() {
     "use strict";
@@ -222,6 +222,22 @@ var init_constants = __esm({
     AI_SUMMARY_START_MARKER = "<!-- AI_SUMMARY_START -->";
     AI_SUMMARY_END_MARKER = "<!-- AI_SUMMARY_END -->";
     AI_SUGGESTION_PREFIX = "\u{1F916} **Critique AI Suggestion**";
+    FINGERPRINT_MARKER_PREFIX = "<!-- critique:fingerprint:";
+    FINGERPRINT_MARKER_SUFFIX = " -->";
+    REGEX_FINGERPRINT_MARKER = /<!--\s*critique:fingerprint:([0-9a-f]{64})\s*-->/i;
+    CRITIQUE_COMMENT_MARKERS = Object.freeze([
+      "Critique AI Suggestion",
+      "Antigravity AI Suggestion",
+      "Powered by Google Gemini",
+      "Powered by Critique AI"
+    ]);
+    BOT_LOGIN_SUFFIX = "[bot]";
+    DEFAULT_BOT_AUTHORS = Object.freeze([
+      "github-actions[bot]",
+      "github-actions",
+      "critique[bot]",
+      "critique-ai[bot]"
+    ]);
     DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION = `You are Critique, an expert senior software engineer and quality gatekeeper conducting a code review.
 
 Context & Review Standards:
@@ -25707,6 +25723,7 @@ __export(index_exports, {
   BANNER_CODE_COMMENTS: () => BANNER_CODE_COMMENTS,
   BANNER_REVIEW_TITLE: () => BANNER_REVIEW_TITLE,
   BANNER_SUMMARY: () => BANNER_SUMMARY,
+  BOT_LOGIN_SUFFIX: () => BOT_LOGIN_SUFFIX,
   COMMIT_RANGE_FIELD: () => COMMIT_RANGE_FIELD,
   COMMIT_RANGE_SEPARATOR: () => COMMIT_RANGE_SEPARATOR,
   COMMIT_RANGE_SEPARATOR_THREE_DOT: () => COMMIT_RANGE_SEPARATOR_THREE_DOT,
@@ -25714,10 +25731,12 @@ __export(index_exports, {
   CONFIDENCE_LOW: () => CONFIDENCE_LOW,
   CONFIDENCE_MEDIUM: () => CONFIDENCE_MEDIUM,
   COPILOT_API_URL: () => COPILOT_API_URL,
+  CRITIQUE_COMMENT_MARKERS: () => CRITIQUE_COMMENT_MARKERS,
   CRITIQUE_VERSION: () => CRITIQUE_VERSION,
   CliReviewerGateway: () => CliReviewerGateway,
   CommandExecutionError: () => CommandExecutionError,
   CritiqueError: () => CritiqueError,
+  DEFAULT_BOT_AUTHORS: () => DEFAULT_BOT_AUTHORS,
   DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION: () => DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION,
   DEFAULT_FAIL_ON_SEVERITY: () => DEFAULT_FAIL_ON_SEVERITY,
   DEFAULT_NO_UNRESOLVED_THREADS_TEXT: () => DEFAULT_NO_UNRESOLVED_THREADS_TEXT,
@@ -25750,6 +25769,8 @@ __export(index_exports, {
   FAIL_ON_SEVERITY_LEVELS: () => FAIL_ON_SEVERITY_LEVELS,
   FAIL_ON_SEVERITY_NONE: () => FAIL_ON_SEVERITY_NONE,
   FAIL_ON_SEVERITY_WARNING: () => FAIL_ON_SEVERITY_WARNING,
+  FINGERPRINT_MARKER_PREFIX: () => FINGERPRINT_MARKER_PREFIX,
+  FINGERPRINT_MARKER_SUFFIX: () => FINGERPRINT_MARKER_SUFFIX,
   GEMINI_API_BASE_URL: () => GEMINI_API_BASE_URL,
   GeminiClient: () => GeminiClient,
   GitHubActionsAdapter: () => GitHubActionsAdapter,
@@ -25794,6 +25815,7 @@ __export(index_exports, {
   REGEX_COMMIT_RANGE_WHITESPACE: () => REGEX_COMMIT_RANGE_WHITESPACE,
   REGEX_CONFIDENCE: () => REGEX_CONFIDENCE,
   REGEX_ENV_KEY_VAL: () => REGEX_ENV_KEY_VAL,
+  REGEX_FINGERPRINT_MARKER: () => REGEX_FINGERPRINT_MARKER,
   REGEX_JSON_CODE_BLOCK: () => REGEX_JSON_CODE_BLOCK,
   REGEX_REMEDIATION_GUIDANCE_TOKEN: () => REGEX_REMEDIATION_GUIDANCE_TOKEN,
   REGEX_REVIEW_STATUS_TOKEN: () => REGEX_REVIEW_STATUS_TOKEN,
@@ -25836,8 +25858,17 @@ __export(index_exports, {
   ValidationError: () => ValidationError,
   applyDiffBudget: () => applyDiffBudget,
   buildCritiquePrompt: () => buildCritiquePrompt,
+  computeFindingFingerprint: () => computeFindingFingerprint,
   evaluateFailureThreshold: () => evaluateFailureThreshold,
+  extractFingerprintFromBody: () => extractFingerprintFromBody,
+  formatFingerprintMarker: () => formatFingerprintMarker,
+  hasCritiqueCommentMarker: () => hasCritiqueCommentMarker,
+  isBotAuthor: () => isBotAuthor,
+  isCritiqueAuthoredComment: () => isCritiqueAuthoredComment,
   loadEnvironmentFile: () => loadEnvironmentFile,
+  normalizeBotAuthors: () => normalizeBotAuthors,
+  normalizeFindingBody: () => normalizeFindingBody,
+  parseBotAuthorsInput: () => parseBotAuthorsInput,
   parseCliArguments: () => parseCliArguments,
   parseFailOnSeverity: () => parseFailOnSeverity,
   parseOptionalCharBudget: () => parseOptionalCharBudget,
@@ -26185,6 +26216,77 @@ ${LABEL_REMEDIATION_GUIDANCE}:
   }
 };
 
+// src/domain/finding-fingerprint.ts
+var import_node_crypto = require("node:crypto");
+init_constants();
+function sha256(value) {
+  return (0, import_node_crypto.createHash)("sha256").update(value).digest("hex");
+}
+function normalizeFindingBody(body) {
+  return body.replace(/\r\n?/g, "\n").replace(/\s+/g, " ").trim();
+}
+function computeFindingFingerprint(finding) {
+  const canonical = JSON.stringify({
+    path: finding.path.trim(),
+    line: finding.line,
+    severity: String(finding.severity).trim().toLowerCase(),
+    bodyHash: sha256(normalizeFindingBody(finding.body))
+  });
+  return sha256(canonical);
+}
+function formatFingerprintMarker(fingerprint) {
+  return `${FINGERPRINT_MARKER_PREFIX}${fingerprint}${FINGERPRINT_MARKER_SUFFIX}`;
+}
+function extractFingerprintFromBody(body) {
+  const match = REGEX_FINGERPRINT_MARKER.exec(body);
+  return match ? match[1].toLowerCase() : null;
+}
+
+// src/domain/thread-authorship.ts
+init_constants();
+function normalizeBotAuthors(authors) {
+  return (authors ?? []).map((author) => author.trim().toLowerCase()).filter((author) => author.length > 0);
+}
+function isBotAuthor(login, additionalBotAuthors) {
+  if (typeof login !== "string" || !login.trim()) {
+    return false;
+  }
+  const normalized = login.trim().toLowerCase();
+  if (normalized.endsWith(BOT_LOGIN_SUFFIX)) {
+    return true;
+  }
+  if (DEFAULT_BOT_AUTHORS.includes(normalized)) {
+    return true;
+  }
+  return normalizeBotAuthors(additionalBotAuthors).includes(normalized);
+}
+function hasCritiqueCommentMarker(body) {
+  if (typeof body !== "string" || !body) {
+    return false;
+  }
+  return CRITIQUE_COMMENT_MARKERS.some((marker) => body.includes(marker)) || REGEX_FINGERPRINT_MARKER.test(body);
+}
+function isCritiqueAuthoredComment(comment, additionalBotAuthors) {
+  return isBotAuthor(comment.authorLogin, additionalBotAuthors) && hasCritiqueCommentMarker(comment.body ?? "");
+}
+function parseBotAuthorsInput(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
 // src/infrastructure/index.ts
 init_process_command_executor();
 init_standards_resolver();
@@ -26221,7 +26323,7 @@ var GitHubActionsAdapter = class {
       throw new GitHubApiError("getPullRequest", { prNumber }, err);
     }
   }
-  async getUnresolvedThreads(prNumber) {
+  async getUnresolvedThreads(prNumber, options) {
     const threadQuery = `
       query($owner: String!, $repo: String!, $number: Int!) {
         repository(owner: $owner, name: $repo) {
@@ -26259,14 +26361,18 @@ var GitHubActionsAdapter = class {
       for (const thread of threads) {
         if (!thread.isResolved) {
           const botComment = thread.comments?.nodes?.find(
-            (c) => c.body.includes("Critique AI Suggestion") || c.body.includes("Antigravity AI Suggestion") || c.body.includes("Powered by Google Gemini") || c.author?.login?.includes("github-actions")
+            (c) => isCritiqueAuthoredComment(
+              { body: c.body, authorLogin: c.author?.login },
+              options?.botAuthors
+            )
           );
           if (botComment) {
             unresolved.push({
               threadId: thread.id,
               path: thread.path,
               line: thread.line || thread.originalLine || "unknown",
-              body: botComment.body
+              body: botComment.body,
+              fingerprint: extractFingerprintFromBody(botComment.body) ?? void 0
             });
           }
         }
@@ -26344,23 +26450,43 @@ ${comment.body}`
         pull_number: prNumber
       });
       const currentBody = pr.body || "";
-      let cleanBody = currentBody;
-      if (currentBody.includes(AI_SUMMARY_START_MARKER)) {
-        const startIndex = currentBody.indexOf(AI_SUMMARY_START_MARKER);
-        const endIndex = currentBody.indexOf(AI_SUMMARY_END_MARKER);
+      let prefix = currentBody;
+      let suffix = "";
+      let foundBlock = false;
+      const startIndex = currentBody.indexOf(AI_SUMMARY_START_MARKER);
+      if (startIndex !== -1) {
+        const endIndex = currentBody.indexOf(
+          AI_SUMMARY_END_MARKER,
+          startIndex + AI_SUMMARY_START_MARKER.length
+        );
         if (endIndex !== -1) {
-          cleanBody = currentBody.substring(0, startIndex).trim() + "\n" + currentBody.substring(endIndex + AI_SUMMARY_END_MARKER.length).trim();
-        } else {
-          cleanBody = currentBody.substring(0, startIndex).trim();
+          foundBlock = true;
+          prefix = currentBody.substring(0, startIndex);
+          suffix = currentBody.substring(endIndex + AI_SUMMARY_END_MARKER.length);
         }
       }
-      const updatedBody = `${cleanBody.trim()}
-
-${AI_SUMMARY_START_MARKER}
+      const summaryBlock = `${AI_SUMMARY_START_MARKER}
 ### \u{1F916} Critique AI Summary
 
 ${summaryMarkdown}
 ${AI_SUMMARY_END_MARKER}`;
+      let updatedBody;
+      if (foundBlock) {
+        const before = prefix.trim();
+        const after = suffix.trim();
+        updatedBody = before ? `${before}
+
+${summaryBlock}` : summaryBlock;
+        if (after) {
+          updatedBody += `
+
+${after}`;
+        }
+      } else {
+        updatedBody = currentBody ? `${currentBody}
+
+${summaryBlock}` : summaryBlock;
+      }
       await this.octokit.rest.pulls.update({
         owner: this.owner,
         repo: this.repo,
@@ -26720,7 +26846,8 @@ async function runGitHubAction() {
     const standardsPathInput = core.getInput("standards_path");
     const postInlineComments = core.getInput("post_inline_comments") !== "false";
     const postSummaryComment = core.getInput("post_summary_comment") !== "false";
-    const updatePrDescription = core.getInput("update_pr_description") !== "false";
+    const updatePrDescription = core.getInput("update_pr_description") === "true";
+    const botAuthors = parseBotAuthorsInput(core.getInput("bot_authors"));
     const strict = core.getInput("strict") === "true";
     const failOnSeverity = parseFailOnSeverity(
       core.getInput("fail_on_severity") || DEFAULT_FAIL_ON_SEVERITY
@@ -26749,7 +26876,7 @@ async function runGitHubAction() {
     let ghAdapter = null;
     if (githubToken && prNumber) {
       ghAdapter = new GitHubActionsAdapter(githubToken);
-      unresolvedThreads = [...await ghAdapter.getUnresolvedThreads(prNumber)];
+      unresolvedThreads = await ghAdapter.getUnresolvedThreads(prNumber, { botAuthors });
       core.info(`Discovered ${unresolvedThreads.length} existing unresolved review thread(s).`);
     }
     const previousThreadsText = unresolvedThreads.length > 0 ? JSON.stringify(unresolvedThreads, null, 2) : "";
@@ -26791,9 +26918,15 @@ async function runGitHubAction() {
       if (updatePrDescription && report.summary) {
         await ghAdapter.updatePullRequestBody(prNumber, report.summary);
         core.info("Updated PR description with AI summary.");
+      } else if (!updatePrDescription) {
+        core.info("Skipping PR description update (update_pr_description is not enabled).");
       }
-      if (report.resolvedThreads && report.resolvedThreads.length > 0) {
-        for (const threadId of report.resolvedThreads) {
+      const discoveredBotThreadIds = new Set(unresolvedThreads.map((t) => t.threadId));
+      const resolvedThreadIds = report.resolvedThreads.filter(
+        (id) => discoveredBotThreadIds.has(id)
+      );
+      if (resolvedThreadIds.length > 0) {
+        for (const threadId of resolvedThreadIds) {
           const ok = await ghAdapter.resolveThread(threadId);
           if (ok) {
             core.info(`Resolved fixed review thread: ${threadId}`);
@@ -26802,16 +26935,23 @@ async function runGitHubAction() {
       }
       if (postInlineComments && report.findings.length > 0) {
         const prDetails = await ghAdapter.getPullRequest(prNumber);
+        const knownFingerprints = /* @__PURE__ */ new Set();
+        for (const thread of unresolvedThreads) {
+          const fingerprint = thread.fingerprint ?? extractFingerprintFromBody(thread.body);
+          if (fingerprint) {
+            knownFingerprints.add(fingerprint);
+          }
+        }
         for (const finding of report.findings) {
-          const isDuplicate = unresolvedThreads.some(
-            (t) => t.path === finding.path && parseInt(t.line, 10) === finding.line
-          );
-          if (isDuplicate) {
+          const fingerprint = computeFindingFingerprint(finding);
+          if (knownFingerprints.has(fingerprint)) {
             continue;
           }
+          knownFingerprints.add(fingerprint);
           const header = finding.getHeader();
           const commentBody = `${header}${finding.body}
 
+${formatFingerprintMarker(fingerprint)}
 *Powered by Critique AI (${report.modelUsed})*`;
           await ghAdapter.createReviewComment(prNumber, {
             commitId: prDetails.headSha,
@@ -26823,11 +26963,11 @@ async function runGitHubAction() {
         core.info(`Posted inline comments for ${report.findings.length} findings.`);
       }
       if (postSummaryComment) {
-        const resolvedList = report.resolvedThreads.map((id) => `- Resolved Thread: \`${id}\``);
+        const resolvedList = resolvedThreadIds.map((id) => `- Resolved Thread: \`${id}\``);
         const resolvedText = resolvedList.length > 0 ? resolvedList.join("\n") : "_None_";
         const newList = report.findings.map((f) => `- \`[${f.severity}]\` \`${f.path}\` (Line ${f.line})`);
         const newCommentsText = newList.length > 0 ? newList.join("\n") : "_None_";
-        const outstandingList = unresolvedThreads.filter((t) => !report.resolvedThreads.includes(t.threadId)).map((t) => `- \`${t.path}\` (Line ${t.line})`);
+        const outstandingList = unresolvedThreads.filter((t) => !resolvedThreadIds.includes(t.threadId)).map((t) => `- \`${t.path}\` (Line ${t.line})`);
         const outstandingText = outstandingList.length > 0 ? outstandingList.join("\n") : "_None_";
         const diffScopeLine = report.provenance ? `
 - **Diff Scope**: \`${report.provenance.formatScopeSummary()}\`` : "";
@@ -26848,7 +26988,7 @@ ${omittedList}`;
 - **Confidence Level**: **${report.confidence.level}** - *${report.confidence.explanation}*
 - **Model**: *${report.modelUsed}*${diffScopeLine}${diffCoverageLine}
 
-#### \u{1F527} Comments Resolved (${report.resolvedThreads.length})
+#### \u{1F527} Comments Resolved (${resolvedThreadIds.length})
 ${resolvedText}
 
 #### \u{1F4DD} New Comments Added (${report.findings.length})
@@ -26907,6 +27047,7 @@ if (process.env.GITHUB_ACTIONS === "true" && require.main === module) {
   BANNER_CODE_COMMENTS,
   BANNER_REVIEW_TITLE,
   BANNER_SUMMARY,
+  BOT_LOGIN_SUFFIX,
   COMMIT_RANGE_FIELD,
   COMMIT_RANGE_SEPARATOR,
   COMMIT_RANGE_SEPARATOR_THREE_DOT,
@@ -26914,10 +27055,12 @@ if (process.env.GITHUB_ACTIONS === "true" && require.main === module) {
   CONFIDENCE_LOW,
   CONFIDENCE_MEDIUM,
   COPILOT_API_URL,
+  CRITIQUE_COMMENT_MARKERS,
   CRITIQUE_VERSION,
   CliReviewerGateway,
   CommandExecutionError,
   CritiqueError,
+  DEFAULT_BOT_AUTHORS,
   DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION,
   DEFAULT_FAIL_ON_SEVERITY,
   DEFAULT_NO_UNRESOLVED_THREADS_TEXT,
@@ -26950,6 +27093,8 @@ if (process.env.GITHUB_ACTIONS === "true" && require.main === module) {
   FAIL_ON_SEVERITY_LEVELS,
   FAIL_ON_SEVERITY_NONE,
   FAIL_ON_SEVERITY_WARNING,
+  FINGERPRINT_MARKER_PREFIX,
+  FINGERPRINT_MARKER_SUFFIX,
   GEMINI_API_BASE_URL,
   GeminiClient,
   GitHubActionsAdapter,
@@ -26994,6 +27139,7 @@ if (process.env.GITHUB_ACTIONS === "true" && require.main === module) {
   REGEX_COMMIT_RANGE_WHITESPACE,
   REGEX_CONFIDENCE,
   REGEX_ENV_KEY_VAL,
+  REGEX_FINGERPRINT_MARKER,
   REGEX_JSON_CODE_BLOCK,
   REGEX_REMEDIATION_GUIDANCE_TOKEN,
   REGEX_REVIEW_STATUS_TOKEN,
@@ -27036,8 +27182,17 @@ if (process.env.GITHUB_ACTIONS === "true" && require.main === module) {
   ValidationError,
   applyDiffBudget,
   buildCritiquePrompt,
+  computeFindingFingerprint,
   evaluateFailureThreshold,
+  extractFingerprintFromBody,
+  formatFingerprintMarker,
+  hasCritiqueCommentMarker,
+  isBotAuthor,
+  isCritiqueAuthoredComment,
   loadEnvironmentFile,
+  normalizeBotAuthors,
+  normalizeFindingBody,
+  parseBotAuthorsInput,
   parseCliArguments,
   parseFailOnSeverity,
   parseOptionalCharBudget,

@@ -8,6 +8,10 @@ import { DIFF_OMIT_REASON_FILE_BUDGET } from '../../src/domain/constants';
 import { DiffProvenance } from '../../src/domain/value-objects/diff-provenance';
 import { StandardsResolver } from '../../src/infrastructure/standards-resolver';
 import { GitHubActionsAdapter } from '../../src/infrastructure/github-actions-adapter';
+import {
+  computeFindingFingerprint,
+  formatFingerprintMarker
+} from '../../src/domain/finding-fingerprint';
 
 vi.mock('../../src/application/run-critique', async (importOriginal) => {
   const actual = await importOriginal<
@@ -82,13 +86,16 @@ describe('runGitHubAction', () => {
     vi.restoreAllMocks();
   });
 
-  const setupGeminiResponse = (comments: Array<{ path: string; line: number; severity: string; body: string }>) => {
+  const setupGeminiResponse = (
+    comments: Array<{ path: string; line: number; severity: string; body: string }>,
+    resolvedThreads: string[] = []
+  ) => {
     vi.mocked(GeminiClient.prototype.query).mockResolvedValue({
       text: JSON.stringify({
         summary: 'Review summary',
         confidenceLevel: 'High',
         confidenceExplanation: 'High confidence',
-        resolvedThreads: [],
+        resolvedThreads,
         comments
       }),
       modelUsed: 'gemini-2.5-pro'
@@ -393,6 +400,7 @@ describe('runGitHubAction', () => {
   test('updates PR description, posts inline comments, and sets all action outputs', async () => {
     inputs['gemini_api_key'] = 'fake-key';
     inputs['github_token'] = 'fake-token';
+    inputs['update_pr_description'] = 'true';
 
     vi.mocked(GitHubActionsAdapter.prototype.updatePullRequestBody).mockResolvedValue(true);
     vi.mocked(GitHubActionsAdapter.prototype.getPullRequest).mockResolvedValue({
@@ -425,5 +433,145 @@ describe('runGitHubAction', () => {
       expect.any(String)
     );
     expect(core.setOutput).toHaveBeenCalledWith('diff_coverage', expect.any(String));
+  });
+
+  test('defaults update_pr_description to false and leaves PR body untouched', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    setupGeminiResponse([]);
+
+    await runGitHubAction();
+
+    expect(
+      GitHubActionsAdapter.prototype.updatePullRequestBody
+    ).not.toHaveBeenCalled();
+
+    inputs['update_pr_description'] = 'false';
+
+    await runGitHubAction();
+
+    expect(
+      GitHubActionsAdapter.prototype.updatePullRequestBody
+    ).not.toHaveBeenCalled();
+  });
+
+  test('updates PR description only when update_pr_description is explicitly true', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    setupGeminiResponse([]);
+
+    await runGitHubAction();
+
+    expect(
+      GitHubActionsAdapter.prototype.updatePullRequestBody
+    ).not.toHaveBeenCalled();
+
+    inputs['update_pr_description'] = 'true';
+
+    await runGitHubAction();
+
+    expect(
+      GitHubActionsAdapter.prototype.updatePullRequestBody
+    ).toHaveBeenCalledWith(42, 'Review summary');
+  });
+
+  test('does not post duplicate inline comments for findings with an existing fingerprint', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    const duplicateFinding = {
+      path: 'src/index.ts',
+      line: 10,
+      severity: 'error',
+      body: 'Syntax error'
+    };
+    vi.mocked(GitHubActionsAdapter.prototype.getUnresolvedThreads).mockResolvedValue([
+      {
+        threadId: 'thread-1',
+        path: 'src/index.ts',
+        line: 10,
+        body: 'Existing comment',
+        fingerprint: computeFindingFingerprint(duplicateFinding)
+      }
+    ]);
+    setupGeminiResponse([duplicateFinding]);
+
+    await runGitHubAction();
+
+    expect(GitHubActionsAdapter.prototype.createReviewComment).not.toHaveBeenCalled();
+  });
+
+  test('posts an updated inline comment when finding fingerprint changes', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    const oldFinding = {
+      path: 'src/index.ts',
+      line: 10,
+      severity: 'error',
+      body: 'Old body'
+    };
+    const updatedFinding = {
+      path: 'src/index.ts',
+      line: 10,
+      severity: 'warning',
+      body: 'Updated body'
+    };
+    vi.mocked(GitHubActionsAdapter.prototype.getUnresolvedThreads).mockResolvedValue([
+      {
+        threadId: 'thread-1',
+        path: 'src/index.ts',
+        line: 10,
+        body: 'Existing comment',
+        fingerprint: computeFindingFingerprint(oldFinding)
+      }
+    ]);
+    setupGeminiResponse([updatedFinding]);
+
+    await runGitHubAction();
+
+    expect(
+      GitHubActionsAdapter.prototype.createReviewComment
+    ).toHaveBeenCalledTimes(1);
+    const postedBody = vi.mocked(GitHubActionsAdapter.prototype.createReviewComment).mock
+      .calls[0][1].body;
+    expect(postedBody).toContain('Updated body');
+    expect(postedBody).toContain(
+      formatFingerprintMarker(computeFindingFingerprint(updatedFinding))
+    );
+  });
+
+  test('resolves only discovered bot-authored threads and ignores human thread ids from model', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    vi.mocked(GitHubActionsAdapter.prototype.getUnresolvedThreads).mockResolvedValue([
+      {
+        threadId: 'bot-1',
+        path: 'src/index.ts',
+        line: 10,
+        body: 'Powered by Critique AI',
+        fingerprint: 'a'.repeat(64)
+      }
+    ]);
+    vi.mocked(GitHubActionsAdapter.prototype.resolveThread).mockResolvedValue(true);
+    setupGeminiResponse([], ['bot-1', 'human-1']);
+
+    await runGitHubAction();
+
+    expect(GitHubActionsAdapter.prototype.resolveThread).toHaveBeenCalledWith('bot-1');
+    expect(GitHubActionsAdapter.prototype.resolveThread).not.toHaveBeenCalledWith(
+      'human-1'
+    );
+
+    const summaryCall = vi
+      .mocked(GitHubActionsAdapter.prototype.createIssueComment)
+      .mock.calls.at(-1);
+    const summaryBody = summaryCall?.[1] as string;
+    expect(summaryBody).toContain('Comments Resolved (1)');
+    expect(summaryBody).toContain('bot-1');
+    expect(summaryBody).not.toContain('human-1');
   });
 });
