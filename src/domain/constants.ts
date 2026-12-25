@@ -213,6 +213,8 @@ export const BANNER_CODE_COMMENTS = '## 📝 Code Comments' as const;
 export const BANNER_SUMMARY = '## Summary' as const;
 export const MSG_NO_DIFF_FOUND = 'No diff found. Exiting.' as const;
 export const MSG_CLEAN_DIFF_REVIEW = 'No uncommitted changes or working tree diff found.' as const;
+export const DIFF_HEADER_INCLUDE_UNTRACKED =
+  '# Diff scope: working tree (include-untracked: non-ignored untracked files are included)' as const;
 export const MSG_NO_ISSUES_FOUND = '*No issues found! Great job!* 🚀' as const;
 export const MSG_MISSING_API_KEY =
   'Error: GEMINI_API_KEY is not set.\nPlease ensure it is set in ~/.env, .env, or in your environment variables.' as const;
