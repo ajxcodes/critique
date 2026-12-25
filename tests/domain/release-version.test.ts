@@ -222,4 +222,47 @@ describe('Release Version Automation', () => {
     expect(files.lock.version).toBe('2.0.0');
     expect(files.lock.packages[''].version).toBe('2.0.0');
   });
+
+  test('release prepare rebuilds and commits the prebuilt action bundle when bundle sources exist', () => {
+    const fixture = createFixture('0.1.6', { tag: 'v0.1.6' });
+    fs.mkdirSync(path.join(fixture.dir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(fixture.dir, 'dist'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fixture.dir, 'src', 'index.ts'),
+      'export const version = 1;\n'
+    );
+    fs.writeFileSync(
+      path.join(fixture.dir, 'dist', 'index.js'),
+      '// prebuilt action bundle v0.1.6\n'
+    );
+    fs.writeFileSync(
+      path.join(fixture.dir, 'bundle.mjs'),
+      `import * as fs from 'node:fs';\n` +
+        `const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));\n` +
+        `fs.mkdirSync('dist', { recursive: true });\n` +
+        `fs.writeFileSync('dist/index.js', \`// prebuilt action bundle v\${pkg.version}\\n\`);\n`
+    );
+    git(fixture.dir, ['add', '.']);
+    git(fixture.dir, ['commit', '-qm', 'add bundle sources']);
+
+    const result = runScript(['prepare', '--root', fixture.dir]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('bumped=true');
+    expect(result.stdout).toContain('new-tag=v0.1.7');
+
+    const diskBundle = fs.readFileSync(path.join(fixture.dir, 'dist', 'index.js'), 'utf8');
+    expect(diskBundle).toContain('0.1.7');
+
+    const taggedBundle = git(fixture.dir, ['show', 'v0.1.7:dist/index.js']);
+    expect(taggedBundle).toContain('0.1.7');
+
+    const committedFiles = git(fixture.dir, [
+      'show',
+      '--pretty=format:',
+      '--name-only',
+      'HEAD'
+    ]);
+    expect(committedFiles).toContain('dist/index.js');
+  });
 });

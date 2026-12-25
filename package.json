@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc && npm run bundle",
     "bundle": "node bundle.mjs",
+    "verify:bundle": "node scripts/verify-bundle.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -19,7 +20,7 @@
     "link:plugin": "mkdir -p ~/.gemini/config/plugins && ln -sfn \"$(pwd)\" ~/.gemini/config/plugins/critique",
     "version:sync": "node scripts/release-version.mjs sync",
     "version:verify": "node scripts/release-version.mjs verify",
-    "version": "npm run version:sync && git add plugin.json README.md package-lock.json",
+    "version": "npm run version:sync && git add plugin.json README.md package-lock.json dist/index.js",
     "prepack": "npm run build"
   },
   "engines": {

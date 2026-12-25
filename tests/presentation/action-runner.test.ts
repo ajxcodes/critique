@@ -389,4 +389,41 @@ describe('runGitHubAction', () => {
       'No changes detected in diff. Review skipped.'
     );
   });
+
+  test('updates PR description, posts inline comments, and sets all action outputs', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    vi.mocked(GitHubActionsAdapter.prototype.updatePullRequestBody).mockResolvedValue(true);
+    vi.mocked(GitHubActionsAdapter.prototype.getPullRequest).mockResolvedValue({
+      title: 'Test PR',
+      body: 'PR Body',
+      headSha: 'abc1234',
+      baseRef: 'main'
+    });
+
+    setupGeminiResponse([
+      { path: 'src/index.ts', line: 10, severity: 'error', body: 'Syntax error' }
+    ]);
+
+    await runGitHubAction();
+
+    expect(
+      vi.mocked(GitHubActionsAdapter.prototype.updatePullRequestBody)
+    ).toHaveBeenCalledWith(42, 'Review summary');
+    expect(GitHubActionsAdapter.prototype.createReviewComment).toHaveBeenCalled();
+    expect(GitHubActionsAdapter.prototype.createIssueComment).toHaveBeenCalled();
+
+    expect(core.setOutput).toHaveBeenCalledWith('summary', 'Review summary');
+    expect(core.setOutput).toHaveBeenCalledWith('confidence', 'High');
+    expect(core.setOutput).toHaveBeenCalledWith('is_passing', 'false');
+    expect(core.setOutput).toHaveBeenCalledWith('has_blocking_issues', 'true');
+    expect(core.setOutput).toHaveBeenCalledWith('error_count', '1');
+    expect(core.setOutput).toHaveBeenCalledWith('warning_count', '0');
+    expect(core.setOutput).toHaveBeenCalledWith(
+      'diff_provenance',
+      expect.any(String)
+    );
+    expect(core.setOutput).toHaveBeenCalledWith('diff_coverage', expect.any(String));
+  });
 });
