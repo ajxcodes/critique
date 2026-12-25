@@ -10,6 +10,7 @@ import { ProcessCommandExecutor } from './process-command-executor';
 import {
   AI_REVIEWER_MAX_DIFF_CHARS,
   COMMIT_RANGE_FIELD,
+  DIFF_HEADER_INCLUDE_UNTRACKED,
   MSG_COMMIT_RANGE_GIT_FAILED
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
@@ -24,7 +25,23 @@ export interface DiffProviderOptions {
   readonly commitRange?: string;
 }
 
-const EXCLUDE_FLAGS = "':(exclude)*.lock' ':(exclude)*-lock.json' ':(exclude)*.lockb' ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.svg' ':(exclude)*.jar' ':(exclude)*.bin' ':(exclude)*.map'";
+const EXCLUDE_PATHSPECS = [
+  '*.lock',
+  '*-lock.json',
+  '*.lockb',
+  '*.png',
+  '*.jpg',
+  '*.svg',
+  '*.jar',
+  '*.bin',
+  '*.map'
+] as const;
+
+const EXCLUDE_FLAGS = EXCLUDE_PATHSPECS.map((pattern) => `':(exclude)${pattern}'`).join(' ');
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
 export class DiffProvider {
   private readonly executor: CommandExecutorPort;
@@ -73,10 +90,13 @@ export class DiffProvider {
       return this.truncate(res.stdout, maxChars);
     }
 
-    // 5. Default: check working tree diff (unstaged + staged)
+    // 5. Default: check working tree diff (unstaged + staged + non-ignored untracked)
     const headRes = await this.executor.execute(`git diff HEAD -- . ${EXCLUDE_FLAGS}`, { cwd });
-    if (headRes.stdout.trim()) {
-      return this.truncate(headRes.stdout, maxChars);
+    const trackedDiff = headRes.stdout.trim();
+    const untrackedDiff = (await this.collectUntrackedDiff(cwd)).trim();
+    const workingTreeDiff = [trackedDiff, untrackedDiff].filter(Boolean).join('\n\n');
+    if (workingTreeDiff) {
+      return this.truncate(`${DIFF_HEADER_INCLUDE_UNTRACKED}\n\n${workingTreeDiff}`, maxChars);
     }
 
     // 6. Fallback to origin/main...HEAD
@@ -92,6 +112,29 @@ export class DiffProvider {
     }
 
     return '';
+  }
+
+  private async collectUntrackedDiff(cwd: string): Promise<string> {
+    const listRes = await this.executor.execute(
+      `git ls-files --others --exclude-standard -z -- . ${EXCLUDE_FLAGS}`,
+      { cwd }
+    );
+    if (listRes.exitCode !== 0 || !listRes.stdout) {
+      return '';
+    }
+
+    const files = listRes.stdout.split('\0').filter((entry) => entry.length > 0);
+    const chunks: string[] = [];
+    for (const file of files) {
+      const fileRes = await this.executor.execute(
+        `git diff --no-index -- /dev/null ${shellQuote(file)}`,
+        { cwd }
+      );
+      if ((fileRes.exitCode === 0 || fileRes.exitCode === 1) && fileRes.stdout.trim()) {
+        chunks.push(fileRes.stdout.trim());
+      }
+    }
+    return chunks.join('\n\n');
   }
 
   private truncate(diffText: string, maxChars: number): string {
