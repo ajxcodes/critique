@@ -5,7 +5,11 @@ import * as path from 'node:path';
 import { describe, test, expect } from 'vitest';
 import { DiffProvider } from '../../src/infrastructure/diff-provider';
 import { ProcessCommandExecutor } from '../../src/infrastructure/process-command-executor';
-import { DIFF_HEADER_INCLUDE_UNTRACKED } from '../../src/domain/constants';
+import {
+  DIFF_HEADER_INCLUDE_UNTRACKED,
+  DIFF_OMIT_REASON_FILE_BUDGET,
+  DIFF_OMIT_REASON_TOTAL_BUDGET
+} from '../../src/domain/constants';
 import { CommandExecutorPort, CommandExecutionResult } from '../../src/ports/command-executor';
 
 class MockExecutor implements CommandExecutorPort {
@@ -108,14 +112,86 @@ describe('DiffProvider', () => {
     await expect(provider.getDiff({ commitRange: 'HEAD~1..HEAD' })).rejects.toThrow(/commitRange/);
   });
 
-  test('truncates diff when exceeding maxChars', async () => {
+  test('budgets whole file sections when exceeding maxChars instead of slicing mid-hunk', async () => {
+    const first = [
+      'diff --git a/first.ts b/first.ts',
+      '--- a/first.ts',
+      '+++ b/first.ts',
+      '@@ -1 +1 @@',
+      '+const first = 1;'
+    ].join('\n');
+    const second = [
+      'diff --git a/second.ts b/second.ts',
+      '--- a/second.ts',
+      '+++ b/second.ts',
+      '@@ -1 +1 @@',
+      '+const second = "OMITTED_SECOND_BODY";'
+    ].join('\n');
     const executor = new MockExecutor();
-    executor.responseStdout = 'a'.repeat(200);
+    executor.responseStdout = [first, second].join('\n');
+    const provider = new DiffProvider(executor);
+    const maxChars = first.length + 1;
+
+    const result = await provider.getDiffWithProvenance({ staged: true, maxChars });
+
+    expect(result.diff.startsWith('# Diff provenance: mode=staged')).toBe(true);
+    expect(result.diff).toContain(first);
+    expect(result.diff).not.toContain('diff --git a/second.ts b/second.ts');
+    expect(result.diff).not.toContain('OMITTED_SECOND_BODY');
+    expect(result.diff).not.toContain('[Diff truncated due to size limit');
+    expect(result.coverage).toBeDefined();
+    expect(result.coverage?.isPartial()).toBe(true);
+    expect(result.coverage?.includedFiles).toEqual(['first.ts']);
+    expect(result.coverage?.omittedFiles).toEqual([
+      { path: 'second.ts', reason: DIFF_OMIT_REASON_TOTAL_BUDGET, charCount: second.length }
+    ]);
+
+    const diff = await provider.getDiff({ staged: true, maxChars });
+    expect(diff).toBe(result.diff);
+  });
+
+  test('reports partial coverage when a file exceeds maxFileDiffChars', async () => {
+    const small = [
+      'diff --git a/small.ts b/small.ts',
+      '--- a/small.ts',
+      '+++ b/small.ts',
+      '@@ -1 +1 @@',
+      '+const small = 1;'
+    ].join('\n');
+    const huge = [
+      'diff --git a/huge.ts b/huge.ts',
+      '--- a/huge.ts',
+      '+++ b/huge.ts',
+      '@@ -1 +1 @@',
+      `+const huge = '${'z'.repeat(400)}';`
+    ].join('\n');
+    const tail = [
+      'diff --git a/tail.ts b/tail.ts',
+      '--- a/tail.ts',
+      '+++ b/tail.ts',
+      '@@ -1 +1 @@',
+      '+const tail = 3;'
+    ].join('\n');
+    const executor = new MockExecutor();
+    executor.responseStdout = [small, huge, tail].join('\n');
     const provider = new DiffProvider(executor);
 
-    const diff = await provider.getDiff({ staged: true, maxChars: 50 });
-    expect(diff.length).toBeLessThan(200);
-    expect(diff).toContain('[Diff truncated due to size limit of 50 chars]');
+    const result = await provider.getDiffWithProvenance({
+      staged: true,
+      maxChars: 10000,
+      maxFileDiffChars: 150
+    });
+
+    expect(result.diff.startsWith('# Diff provenance: mode=staged')).toBe(true);
+    expect(result.diff).toContain(small);
+    expect(result.diff).toContain(tail);
+    expect(result.diff).not.toContain('diff --git a/huge.ts b/huge.ts');
+    expect(result.diff).not.toContain('zzzzzzzzzz');
+    expect(result.coverage?.isPartial()).toBe(true);
+    expect(result.coverage?.includedFiles).toEqual(['small.ts', 'tail.ts']);
+    expect(result.coverage?.omittedFiles).toEqual([
+      { path: 'huge.ts', reason: DIFF_OMIT_REASON_FILE_BUDGET, charCount: huge.length }
+    ]);
   });
 
   test('includes tracked and untracked changes in the default working-tree diff', async () => {

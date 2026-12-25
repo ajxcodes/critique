@@ -8,12 +8,17 @@
 import {
   DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION,
   DEFAULT_NO_UNRESOLVED_THREADS_TEXT,
+  MSG_DIFF_BUDGET_ALL_FILES_DEFERRED,
+  MSG_DIFF_COVERAGE_OMITTED_FILES_HEADER,
   MSG_MISSING_API_KEY,
   MSG_CLEAN_DIFF_REVIEW
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
+import { resolveDiffBudget } from '../domain/diff-budget';
+import { DiffCoverage } from '../domain/value-objects/diff-coverage';
 import { DiffProvenance } from '../domain/value-objects/diff-provenance';
 import { AiReviewReport } from '../domain/value-objects/ai-review-report';
+import { ReviewConfidence } from '../domain/value-objects/review-confidence';
 import { AiReviewOptions } from '../ports/ai-reviewer';
 import { CommandExecutorPort } from '../ports/command-executor';
 import { ProcessCommandExecutor } from '../infrastructure/process-command-executor';
@@ -43,7 +48,8 @@ export function buildCritiquePrompt(
   diffText: string,
   standardsContent?: string | null,
   previousThreadsText?: string | null,
-  provenance?: DiffProvenance
+  provenance?: DiffProvenance,
+  coverage?: DiffCoverage
 ): string {
   const parts: string[] = [DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION];
 
@@ -59,6 +65,13 @@ export function buildCritiquePrompt(
 
   if (provenance) {
     parts.push(`\nReviewed diff scope: ${provenance.formatScopeSummary()}`);
+  }
+
+  if (coverage) {
+    parts.push(`\nDiff coverage: ${coverage.formatSummary()}`);
+    if (coverage.isPartial()) {
+      parts.push(`\n${MSG_DIFF_COVERAGE_OMITTED_FILES_HEADER}\n${coverage.formatOmittedList()}`);
+    }
   }
 
   parts.push(`\nHere is the git diff of the changes to review:\n\`\`\`diff\n${diffText}\n\`\`\``);
@@ -94,13 +107,18 @@ export async function runCritiqueEngine(
     });
 
   const cwd = options.cwd || process.cwd();
+  const budget = resolveDiffBudget(
+    { maxDiffChars: options.maxDiffChars, maxFileDiffChars: options.maxFileDiffChars },
+    options.env
+  );
   const diffOptions = {
     cwd,
     staged: options.staged,
     baseRef: options.baseRef,
     commitRange,
     prNumber: options.prNumber,
-    maxChars: options.maxDiffChars
+    maxChars: budget.maxDiffChars,
+    maxFileDiffChars: budget.maxFileDiffChars
   };
   const result =
     typeof diffProvider.getDiffWithProvenance === 'function'
@@ -111,9 +129,23 @@ export async function runCritiqueEngine(
       ? result.diff
       : await diffProvider.getDiff(diffOptions);
   const provenance = result?.provenance;
+  const coverage = result?.coverage;
+
+  if (coverage && coverage.totalFiles > 0 && coverage.includedFiles.length === 0) {
+    return AiReviewReport.create({
+      summary: MSG_DIFF_BUDGET_ALL_FILES_DEFERRED,
+      confidence: ReviewConfidence.low(coverage.formatDiagnostic()),
+      findings: [],
+      resolvedThreads: [],
+      provenance,
+      coverage,
+      diagnosticMessage: coverage.formatDiagnostic()
+    });
+  }
 
   if (!diffText || !diffText.trim()) {
-    return AiReviewReport.empty(MSG_CLEAN_DIFF_REVIEW, provenance);
+    const emptyReport = AiReviewReport.empty(MSG_CLEAN_DIFF_REVIEW, provenance);
+    return coverage ? emptyReport.applyCoverage(coverage) : emptyReport;
   }
 
   const standardsResult = standardsResolver.resolve(cwd, options.standardsPath);
@@ -121,7 +153,8 @@ export async function runCritiqueEngine(
     diffText,
     standardsResult.content,
     options.previousThreadsText,
-    provenance
+    provenance,
+    coverage
   );
 
   const githubToken = options.githubToken || resolveGitHubToken(cwd, options.env);
@@ -131,5 +164,6 @@ export async function runCritiqueEngine(
     githubTokenFallback: githubToken
   });
 
-  return AiReviewReport.parse(queryResult.text, queryResult.modelUsed, provenance);
+  const parsed = AiReviewReport.parse(queryResult.text, queryResult.modelUsed, provenance);
+  return coverage ? parsed.applyCoverage(coverage) : parsed;
 }

@@ -10,6 +10,9 @@ import {
   BANNER_REVIEW_TITLE,
   BANNER_SUMMARY,
   BANNER_CODE_COMMENTS,
+  CONFIDENCE_HIGH,
+  CONFIDENCE_MEDIUM,
+  MSG_DIFF_COVERAGE_PARTIAL_EXPLANATION_PREFIX,
   MSG_NO_ISSUES_FOUND,
   MSG_CLEAN_DIFF_REVIEW,
   REGEX_JSON_CODE_BLOCK
@@ -17,6 +20,7 @@ import {
 import { ValidationError, AiReviewerError } from '../errors';
 import { ReviewConfidence } from './review-confidence';
 import { AiReviewFinding } from './ai-review-finding';
+import { DiffCoverage } from './diff-coverage';
 import { DiffProvenance } from './diff-provenance';
 
 export interface AiReviewReportProps {
@@ -29,6 +33,7 @@ export interface AiReviewReportProps {
   readonly rawOutput?: string;
   readonly modelUsed?: string;
   readonly provenance?: DiffProvenance;
+  readonly coverage?: DiffCoverage;
 }
 
 interface RawReviewJsonPayload {
@@ -69,6 +74,7 @@ export class AiReviewReport {
   public readonly rawOutput?: string;
   public readonly modelUsed?: string;
   public readonly provenance?: DiffProvenance;
+  public readonly coverage?: DiffCoverage;
 
   constructor(props: AiReviewReportProps) {
     if (typeof props.summary !== 'string') {
@@ -87,8 +93,51 @@ export class AiReviewReport {
     this.rawOutput = props.rawOutput;
     this.modelUsed = props.modelUsed;
     this.provenance = props.provenance;
+    this.coverage = props.coverage;
 
     Object.freeze(this);
+  }
+
+  public applyCoverage(coverage: DiffCoverage): AiReviewReport {
+    if (!coverage.isPartial()) {
+      return new AiReviewReport({
+        summary: this.summary,
+        confidence: this.confidence,
+        findings: this.findings,
+        resolvedThreads: this.resolvedThreads,
+        bypassed: this.bypassed,
+        diagnosticMessage: this.diagnosticMessage,
+        rawOutput: this.rawOutput,
+        modelUsed: this.modelUsed,
+        provenance: this.provenance,
+        coverage
+      });
+    }
+
+    const cappedLevel =
+      this.confidence.level === CONFIDENCE_HIGH ? CONFIDENCE_MEDIUM : this.confidence.level;
+    const partialExplanation = `${MSG_DIFF_COVERAGE_PARTIAL_EXPLANATION_PREFIX} ${coverage.formatDiagnostic()}`;
+    const explanation = this.confidence.explanation
+      ? `${this.confidence.explanation} ${partialExplanation}`
+      : partialExplanation;
+    const confidence = ReviewConfidence.create(cappedLevel, explanation);
+    const diagnostic = coverage.formatDiagnostic();
+    const diagnosticMessage = this.diagnosticMessage
+      ? `${this.diagnosticMessage}\n${diagnostic}`
+      : diagnostic;
+
+    return new AiReviewReport({
+      summary: this.summary,
+      confidence,
+      findings: this.findings,
+      resolvedThreads: this.resolvedThreads,
+      bypassed: this.bypassed,
+      diagnosticMessage,
+      rawOutput: this.rawOutput,
+      modelUsed: this.modelUsed,
+      provenance: this.provenance,
+      coverage
+    });
   }
 
   public isPassing(): boolean {
@@ -137,6 +186,16 @@ export class AiReviewReport {
       sections.push(`**Diff scope:** ${this.provenance.formatScopeSummary()}\n`);
     }
 
+    if (this.coverage) {
+      sections.push(`**Diff coverage:** ${this.coverage.formatSummary()}\n`);
+      if (this.coverage.isPartial()) {
+        const omittedList = this.coverage.formatOmittedList();
+        if (omittedList) {
+          sections.push(`${omittedList}\n`);
+        }
+      }
+    }
+
     if (this.modelUsed) {
       sections.push(`*Evaluated by Google Gemini (${this.modelUsed})*\n`);
     }
@@ -167,7 +226,8 @@ export class AiReviewReport {
       bypassed: this.bypassed,
       diagnosticMessage: this.diagnosticMessage,
       modelUsed: this.modelUsed,
-      provenance: this.provenance ? this.provenance.toJSON() : null
+      provenance: this.provenance ? this.provenance.toJSON() : null,
+      coverage: this.coverage ? this.coverage.toJSON() : null
     };
   }
 

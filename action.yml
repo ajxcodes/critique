@@ -38,6 +38,12 @@ inputs:
     description: 'Minimum finding severity that fails the action step (critical, error, warning, none)'
     required: false
     default: 'error'
+  max_diff_chars:
+    description: 'Maximum total diff characters to review (empty uses default: 250000 for PRs)'
+    required: false
+  max_file_diff_chars:
+    description: 'Maximum per-file diff characters; larger files are omitted whole (empty uses default: 40000)'
+    required: false
 
 outputs:
   summary:
@@ -61,6 +67,9 @@ outputs:
   diff_provenance:
     description: 'JSON object describing the reviewed diff provenance (mode, baseRef, baseSha, headRef, headSha, includeUntracked, commitRange, prNumber)'
     value: ${{ steps.run-critique.outputs.diff_provenance }}
+  diff_coverage:
+    description: 'JSON object describing diff coverage (status, totalFiles, includedFiles, omittedFiles, chars, budgets)'
+    value: ${{ steps.run-critique.outputs.diff_coverage }}
 
 runs:
   using: 'composite'
@@ -91,6 +100,8 @@ runs:
         INPUT_UPDATE_PR_DESCRIPTION: ${{ inputs.update_pr_description }}
         INPUT_STRICT: ${{ inputs.strict }}
         INPUT_FAIL_ON_SEVERITY: ${{ inputs.fail_on_severity }}
+        INPUT_MAX_DIFF_CHARS: ${{ inputs.max_diff_chars }}
+        INPUT_MAX_FILE_DIFF_CHARS: ${{ inputs.max_file_diff_chars }}
         GITHUB_ACTION_PATH: ${{ github.action_path }}
       run: |
         node "${{ github.action_path }}/dist/index.js"
