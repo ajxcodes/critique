@@ -5,7 +5,8 @@ coverage/
 .DS_Store
 
 # Build Artifacts
-dist/
+dist/*
+!dist/index.js
 bin/
 
 # Antigravity Persistent Plans & Local State

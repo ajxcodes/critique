@@ -46,6 +46,26 @@ function syncFiles(root, version = readPackageVersion(root)) {
   console.log(`Synced version to v${version}`);
 }
 
+function rebuildBundleIfPresent(root) {
+  const bundleScript = path.join(root, 'bundle.mjs');
+  const entryPath = path.join(root, 'src', 'index.ts');
+  if (!fs.existsSync(bundleScript) || !fs.existsSync(entryPath)) {
+    return false;
+  }
+  try {
+    execFileSync(process.execPath, [bundleScript], {
+      cwd: root,
+      stdio: 'pipe'
+    });
+  } catch (err) {
+    const stderr = err.stderr ? String(err.stderr).trim() : '';
+    const stdout = err.stdout ? String(err.stdout).trim() : '';
+    const message = stderr || stdout || (err && err.message ? err.message : String(err));
+    throw new Error(`Failed to rebuild action bundle: ${message}`);
+  }
+  return fs.existsSync(path.join(root, 'dist', 'index.js'));
+}
+
 function collectInternalMismatches(root) {
   const pkgVersion = readPackageVersion(root);
   const mismatches = [];
@@ -237,8 +257,16 @@ function prepare(root, githubOutput) {
   }
 
   if (comparison > 0) {
+    rebuildBundleIfPresent(root);
     verify(root);
-    if (headTags.length > 0) {
+    const bundleFile = path.join(root, 'dist', 'index.js');
+    const bundleChanged =
+      fs.existsSync(bundleFile) &&
+      git(root, ['status', '--porcelain', '--', 'dist/index.js']).trim().length > 0;
+    if (bundleChanged) {
+      git(root, ['add', 'dist/index.js']);
+    }
+    if (headTags.length > 0 || bundleChanged) {
       git(root, ['commit', '--allow-empty', '-m', `chore(release): v${pkgVersion}`]);
     }
     git(root, ['tag', `v${pkgVersion}`]);
@@ -252,10 +280,15 @@ function prepare(root, githubOutput) {
   pkg.version = next;
   fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
   syncFiles(root, next);
+  rebuildBundleIfPresent(root);
 
-  const files = ['package.json', 'plugin.json', 'README.md', 'package-lock.json'].filter(
-    (file) => fs.existsSync(path.join(root, file))
-  );
+  const files = [
+    'package.json',
+    'plugin.json',
+    'README.md',
+    'package-lock.json',
+    'dist/index.js'
+  ].filter((file) => fs.existsSync(path.join(root, file)));
   git(root, ['add', ...files]);
   git(root, ['commit', '-m', `chore(release): v${next}`]);
   git(root, ['tag', `v${next}`]);
@@ -297,6 +330,7 @@ function main() {
   switch (command) {
     case 'sync':
       syncFiles(root);
+      rebuildBundleIfPresent(root);
       break;
     case 'verify':
       verify(root);

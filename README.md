@@ -119,7 +119,15 @@ jobs:
 The `fail_on_severity` input accepts `critical`, `error`, `warning`, or `none` (default: `error`). The `strict` input remains supported and fails on blocking (critical/error) findings, taking precedence when both are supplied.
 
 The optional `max_diff_chars` and `max_file_diff_chars` inputs configure diff budgets for PR reviews (defaults: `250000` total / `40000` per file). The action exposes coverage details through the `diff_coverage` output and warns when coverage is partial.
- 
+
+### Prebuilt Action Bundle
+
+Critique ships a prebuilt action bundle at `dist/index.js`. The composite action sets up Node.js 24 and runs `node "${{ github.action_path }}/dist/index.js"` directly, so consumers do not run `npm ci` or `npm run build` in their jobs and need neither dev toolchains nor network install state.
+
+To prevent the committed bundle from drifting from source, CI runs `npm run verify:bundle`, which rebuilds the action bundle in memory from `src/index.ts` and compares it byte-for-byte against `dist/index.js`. Release workflows also verify the bundle from the tagged source and attach `dist/index.js` plus `dist/index.js.sha256` to each GitHub Release alongside `bin/critique.js`.
+
+To rebuild the bundle locally, run `npm install` if dependencies are not installed yet, then `npm run build` (or `npm run bundle`), commit the updated `dist/index.js`, and run `npm run verify:bundle` to confirm it matches source.
+
 ### Local CI Testing with `act`
 
 You can test GitHub Actions CI workflows locally using [`act`](https://github.com/nektos/act):

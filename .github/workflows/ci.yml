@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       - name: Verify version parity
         run: node scripts/release-version.mjs verify
+      - name: Verify prebuilt action bundle matches source
+        run: npm run verify:bundle
       - run: npm test
 
   tag:
@@ -68,6 +70,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Install dependencies
+        run: npm ci
       - name: Prepare release version and tag
         id: prepare
         run: node scripts/release-version.mjs prepare --github-output "$GITHUB_OUTPUT"
@@ -105,14 +109,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify prebuilt action bundle matches source
+        run: npm run verify:bundle
+
       - name: Build critique
         run: npm run build
+
+      - name: Generate action bundle checksum
+        run: sha256sum dist/index.js > dist/index.js.sha256
 
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ needs.tag.outputs.new-tag }}" bin/critique.js \
+          gh release create "${{ needs.tag.outputs.new-tag }}" bin/critique.js dist/index.js dist/index.js.sha256 \
             --title "${{ needs.tag.outputs.new-tag }}" \
             --generate-notes
 
