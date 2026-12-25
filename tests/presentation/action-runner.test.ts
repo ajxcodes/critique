@@ -3,6 +3,7 @@ import * as core from '@actions/core';
 import { runGitHubAction } from '../../src/presentation/action-runner';
 import { GeminiClient } from '../../src/infrastructure/gemini-client';
 import { DiffProvider } from '../../src/infrastructure/diff-provider';
+import { DiffProvenance } from '../../src/domain/value-objects/diff-provenance';
 import { StandardsResolver } from '../../src/infrastructure/standards-resolver';
 import { GitHubActionsAdapter } from '../../src/infrastructure/github-actions-adapter';
 
@@ -41,6 +42,7 @@ describe('runGitHubAction', () => {
     vi.mocked(DiffProvider.prototype.getDiff).mockResolvedValue(
       'diff --git a/test.ts b/test.ts\n+const x = 1;'
     );
+    vi.mocked(DiffProvider.prototype.getDiffWithProvenance).mockResolvedValue(undefined as any);
 
     // Default mock standards resolver
     vi.mocked(StandardsResolver.prototype.resolve).mockReturnValue({
@@ -223,6 +225,79 @@ describe('runGitHubAction', () => {
 
     expect(core.setFailed).toHaveBeenCalledWith(
       "Critique review failed with 1 finding(s) meeting severity threshold 'error'."
+    );
+  });
+
+  test('logs and exposes diff provenance as action output', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+
+    const provenance = new DiffProvenance({
+      mode: 'base',
+      includeUntracked: false,
+      baseRef: 'origin/main',
+      baseSha: 'a'.repeat(40),
+      headRef: 'HEAD',
+      headSha: 'b'.repeat(40),
+      commitRange: null,
+      prNumber: null
+    });
+    vi.mocked(DiffProvider.prototype.getDiffWithProvenance).mockResolvedValue({
+      diff: `${provenance.formatDiffHeader()}\n\ndiff --git a/test.ts b/test.ts\n+const x = 1;`,
+      provenance
+    });
+
+    setupGeminiResponse([]);
+
+    await runGitHubAction();
+
+    expect(core.info).toHaveBeenCalledWith(expect.stringContaining('Diff provenance:'));
+    const outputCall = vi
+      .mocked(core.setOutput)
+      .mock.calls.find(([key]) => key === 'diff_provenance');
+    expect(outputCall).toBeDefined();
+    const outputValue = outputCall?.[1] as string;
+    expect(outputValue).toContain('"mode":"base"');
+    expect(outputValue).toContain('"includeUntracked":false');
+    expect(JSON.parse(outputValue).baseRef).toBe('origin/main');
+
+    const summaryCall = vi
+      .mocked(GitHubActionsAdapter.prototype.createIssueComment)
+      .mock.calls.at(-1);
+    expect(summaryCall?.[1]).toContain('- **Diff Scope**:');
+  });
+
+  test('emits diff_provenance output on clean-diff skip path', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+
+    const provenance = new DiffProvenance({
+      mode: 'base',
+      includeUntracked: false,
+      baseRef: 'origin/main',
+      baseSha: null,
+      headRef: 'HEAD',
+      headSha: null,
+      commitRange: null,
+      prNumber: null
+    });
+    vi.mocked(DiffProvider.prototype.getDiffWithProvenance).mockResolvedValue({
+      diff: '',
+      provenance
+    });
+
+    await runGitHubAction();
+
+    expect(core.info).toHaveBeenCalledWith(expect.stringContaining('Diff provenance:'));
+    const outputCall = vi
+      .mocked(core.setOutput)
+      .mock.calls.find(([key]) => key === 'diff_provenance');
+    expect(outputCall).toBeDefined();
+    const outputValue = outputCall?.[1] as string;
+    expect(outputValue).toContain('"mode":"base"');
+    expect(outputValue).toContain('"includeUntracked":false');
+    expect(core.setOutput).toHaveBeenCalledWith(
+      'summary',
+      'No changes detected in diff. Review skipped.'
     );
   });
 });

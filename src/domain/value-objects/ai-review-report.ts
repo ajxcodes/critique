@@ -17,6 +17,7 @@ import {
 import { ValidationError, AiReviewerError } from '../errors';
 import { ReviewConfidence } from './review-confidence';
 import { AiReviewFinding } from './ai-review-finding';
+import { DiffProvenance } from './diff-provenance';
 
 export interface AiReviewReportProps {
   readonly summary: string;
@@ -27,6 +28,7 @@ export interface AiReviewReportProps {
   readonly diagnosticMessage?: string;
   readonly rawOutput?: string;
   readonly modelUsed?: string;
+  readonly provenance?: DiffProvenance;
 }
 
 interface RawReviewJsonPayload {
@@ -66,6 +68,7 @@ export class AiReviewReport {
   public readonly diagnosticMessage?: string;
   public readonly rawOutput?: string;
   public readonly modelUsed?: string;
+  public readonly provenance?: DiffProvenance;
 
   constructor(props: AiReviewReportProps) {
     if (typeof props.summary !== 'string') {
@@ -83,6 +86,7 @@ export class AiReviewReport {
     this.diagnosticMessage = props.diagnosticMessage;
     this.rawOutput = props.rawOutput;
     this.modelUsed = props.modelUsed;
+    this.provenance = props.provenance;
 
     Object.freeze(this);
   }
@@ -129,6 +133,10 @@ export class AiReviewReport {
       `**Confidence:** ${this.confidence.toString()}\n`
     ];
 
+    if (this.provenance) {
+      sections.push(`**Diff scope:** ${this.provenance.formatScopeSummary()}\n`);
+    }
+
     if (this.modelUsed) {
       sections.push(`*Evaluated by Google Gemini (${this.modelUsed})*\n`);
     }
@@ -158,7 +166,8 @@ export class AiReviewReport {
       comments: this.findings.map((f) => f.toJSON()),
       bypassed: this.bypassed,
       diagnosticMessage: this.diagnosticMessage,
-      modelUsed: this.modelUsed
+      modelUsed: this.modelUsed,
+      provenance: this.provenance ? this.provenance.toJSON() : null
     };
   }
 
@@ -166,13 +175,17 @@ export class AiReviewReport {
     return new AiReviewReport(props);
   }
 
-  public static empty(customMessage: string = MSG_CLEAN_DIFF_REVIEW): AiReviewReport {
+  public static empty(
+    customMessage: string = MSG_CLEAN_DIFF_REVIEW,
+    provenance?: DiffProvenance
+  ): AiReviewReport {
     return new AiReviewReport({
       summary: customMessage,
       confidence: ReviewConfidence.high(customMessage),
       findings: [],
       resolvedThreads: [],
-      bypassed: false
+      bypassed: false,
+      provenance
     });
   }
 
@@ -187,7 +200,11 @@ export class AiReviewReport {
     });
   }
 
-  public static parse(rawText: string, modelUsed?: string): AiReviewReport {
+  public static parse(
+    rawText: string,
+    modelUsed?: string,
+    provenance?: DiffProvenance
+  ): AiReviewReport {
     if (typeof rawText !== 'string' || !rawText.trim()) {
       throw new AiReviewerError('parse', 'Cannot parse empty review payload.');
     }
@@ -239,7 +256,8 @@ export class AiReviewReport {
       findings,
       resolvedThreads,
       rawOutput: rawText,
-      modelUsed
+      modelUsed,
+      provenance
     });
   }
 }

@@ -3,6 +3,7 @@ import {
   ReviewConfidence,
   AiReviewFinding,
   AiReviewReport,
+  DiffProvenance,
   ValidationError,
   AiReviewerError,
   CONFIDENCE_HIGH,
@@ -214,5 +215,57 @@ Hope this helps!`;
   test('throws AiReviewerError on unparseable JSON', () => {
     expect(() => AiReviewReport.parse('This is not json { [')).toThrow(AiReviewerError);
     expect(() => AiReviewReport.parse('')).toThrow(AiReviewerError);
+  });
+
+  test('toJSON includes additive provenance field while preserving existing report keys', () => {
+    const provenance = new DiffProvenance({
+      mode: 'base',
+      includeUntracked: false,
+      baseRef: 'origin/main',
+      baseSha: 'a'.repeat(40),
+      headRef: 'HEAD',
+      headSha: 'b'.repeat(40),
+      commitRange: null,
+      prNumber: null
+    });
+
+    const rawJson = JSON.stringify({
+      summary: 'Base review summary',
+      confidenceLevel: 'High',
+      confidenceExplanation: 'Clear isolated diff',
+      resolvedThreads: ['thread-1'],
+      comments: []
+    });
+
+    const report = AiReviewReport.parse(rawJson, 'gemini-2.5-pro', provenance);
+    const json = report.toJSON();
+
+    for (const key of [
+      'summary',
+      'confidenceLevel',
+      'confidenceExplanation',
+      'resolvedThreads',
+      'comments',
+      'bypassed',
+      'diagnosticMessage',
+      'modelUsed'
+    ]) {
+      expect(json).toHaveProperty(key);
+    }
+    expect(json.summary).toBe('Base review summary');
+    expect(json.confidenceLevel).toBe('High');
+    expect(json.confidenceExplanation).toBe('Clear isolated diff');
+    expect(json.resolvedThreads).toEqual(['thread-1']);
+    expect(json.comments).toEqual([]);
+    expect(json.bypassed).toBe(false);
+    expect(json.modelUsed).toBe('gemini-2.5-pro');
+    expect(json.provenance).toEqual(provenance.toJSON());
+
+    const markdown = report.formatMarkdownReport();
+    expect(markdown).toContain('**Diff scope:**');
+    expect(markdown).toContain('mode=base');
+
+    const reportWithoutProvenance = AiReviewReport.parse(rawJson, 'gemini-2.5-pro');
+    expect(reportWithoutProvenance.toJSON().provenance).toBeNull();
   });
 });

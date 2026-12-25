@@ -58,6 +58,9 @@ outputs:
   warning_count:
     description: 'Total number of warning findings'
     value: ${{ steps.run-critique.outputs.warning_count }}
+  diff_provenance:
+    description: 'JSON object describing the reviewed diff provenance (mode, baseRef, baseSha, headRef, headSha, includeUntracked, commitRange, prNumber)'
+    value: ${{ steps.run-critique.outputs.diff_provenance }}
 
 runs:
   using: 'composite'
