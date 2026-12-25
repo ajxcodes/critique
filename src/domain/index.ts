@@ -13,3 +13,5 @@ export * from './value-objects/diff-provenance';
 export * from './value-objects/diff-coverage';
 export * from './value-objects/ai-review-report';
 export * from './value-objects/review-verdict';
+export * from './finding-fingerprint';
+export * from './thread-authorship';

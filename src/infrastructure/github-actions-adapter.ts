@@ -10,6 +10,7 @@ import * as github from '@actions/github';
 import {
   GitHubClientPort,
   UnresolvedThread,
+  UnresolvedThreadsOptions,
   ReviewCommentInput
 } from '../ports/github-client';
 import { GitHubApiError } from '../domain/errors';
@@ -17,6 +18,8 @@ import {
   AI_SUMMARY_START_MARKER,
   AI_SUMMARY_END_MARKER
 } from '../domain/constants';
+import { extractFingerprintFromBody } from '../domain/finding-fingerprint';
+import { isCritiqueAuthoredComment } from '../domain/thread-authorship';
 
 export interface GitHubActionsContext {
   readonly owner: string;
@@ -58,7 +61,10 @@ export class GitHubActionsAdapter implements GitHubClientPort {
     }
   }
 
-  public async getUnresolvedThreads(prNumber: number): Promise<readonly UnresolvedThread[]> {
+  public async getUnresolvedThreads(
+    prNumber: number,
+    options?: UnresolvedThreadsOptions
+  ): Promise<readonly UnresolvedThread[]> {
     const threadQuery = `
       query($owner: String!, $repo: String!, $number: Int!) {
         repository(owner: $owner, name: $repo) {
@@ -119,12 +125,11 @@ export class GitHubActionsAdapter implements GitHubClientPort {
 
       for (const thread of threads) {
         if (!thread.isResolved) {
-          const botComment = thread.comments?.nodes?.find(
-            (c) =>
-              c.body.includes('Critique AI Suggestion') ||
-              c.body.includes('Antigravity AI Suggestion') ||
-              c.body.includes('Powered by Google Gemini') ||
-              c.author?.login?.includes('github-actions')
+          const botComment = thread.comments?.nodes?.find((c) =>
+            isCritiqueAuthoredComment(
+              { body: c.body, authorLogin: c.author?.login },
+              options?.botAuthors
+            )
           );
 
           if (botComment) {
@@ -132,7 +137,8 @@ export class GitHubActionsAdapter implements GitHubClientPort {
               threadId: thread.id,
               path: thread.path,
               line: thread.line || thread.originalLine || 'unknown',
-              body: botComment.body
+              body: botComment.body,
+              fingerprint: extractFingerprintFromBody(botComment.body) ?? undefined
             });
           }
         }
@@ -220,22 +226,37 @@ export class GitHubActionsAdapter implements GitHubClientPort {
       });
 
       const currentBody = pr.body || '';
-      let cleanBody = currentBody;
 
-      if (currentBody.includes(AI_SUMMARY_START_MARKER)) {
-        const startIndex = currentBody.indexOf(AI_SUMMARY_START_MARKER);
-        const endIndex = currentBody.indexOf(AI_SUMMARY_END_MARKER);
+      let prefix = currentBody;
+      let suffix = '';
+      let foundBlock = false;
+      const startIndex = currentBody.indexOf(AI_SUMMARY_START_MARKER);
+      if (startIndex !== -1) {
+        const endIndex = currentBody.indexOf(
+          AI_SUMMARY_END_MARKER,
+          startIndex + AI_SUMMARY_START_MARKER.length
+        );
         if (endIndex !== -1) {
-          cleanBody =
-            currentBody.substring(0, startIndex).trim() +
-            '\n' +
-            currentBody.substring(endIndex + AI_SUMMARY_END_MARKER.length).trim();
-        } else {
-          cleanBody = currentBody.substring(0, startIndex).trim();
+          foundBlock = true;
+          prefix = currentBody.substring(0, startIndex);
+          suffix = currentBody.substring(endIndex + AI_SUMMARY_END_MARKER.length);
         }
       }
 
-      const updatedBody = `${cleanBody.trim()}\n\n${AI_SUMMARY_START_MARKER}\n### 🤖 Critique AI Summary\n\n${summaryMarkdown}\n${AI_SUMMARY_END_MARKER}`;
+      const summaryBlock = `${AI_SUMMARY_START_MARKER}\n### 🤖 Critique AI Summary\n\n${summaryMarkdown}\n${AI_SUMMARY_END_MARKER}`;
+      let updatedBody: string;
+      if (foundBlock) {
+        const before = prefix.trim();
+        const after = suffix.trim();
+        updatedBody = before ? `${before}\n\n${summaryBlock}` : summaryBlock;
+        if (after) {
+          updatedBody += `\n\n${after}`;
+        }
+      } else {
+        updatedBody = currentBody
+          ? `${currentBody}\n\n${summaryBlock}`
+          : summaryBlock;
+      }
 
       await this.octokit.rest.pulls.update({
         owner: this.owner,

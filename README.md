@@ -21,10 +21,10 @@
   5. `STANDARDS.md`
   6. `CONTRIBUTING.md`
 - 💬 **GitHub PR Integration**:
-  - Automatically queries existing PR review threads via GraphQL.
-  - Automatically resolves threads when the latest diff addresses previous feedback.
-  - Posts inline code review comments with severity badges (`🔴 CRITICAL`, `⚠️ WARNING`, `ℹ️ INFO`).
-  - Updates the PR description with an AI-generated summary and changelog.
+  - Automatically queries existing PR review threads via GraphQL, considering only Critique/bot-authored threads (logins ending in `[bot]` or built-in defaults, plus optional `bot_authors`); human threads are untouched.
+  - Automatically resolves only discovered Critique/bot-authored threads when the latest diff addresses previous feedback.
+  - Posts inline code review comments with severity badges (`🔴 CRITICAL`, `⚠️ WARNING`, `ℹ️ INFO`) and a stable fingerprint marker (`path`, `line`, `severity`, normalized body hash) so reruns do not post duplicates and changed findings post updated comments.
+  - Updates the PR description only when `update_pr_description` is opted in; it defaults to `false` and leaves the PR body untouched unless set to `'true'`, while preserving user content outside the `<!-- AI_SUMMARY_START -->`…`<!-- AI_SUMMARY_END -->` block.
   - Posts a comprehensive run summary comment.
 - ⚡ **Zero Runtime Dependencies in CI**: Self-contained bundle compiled with `esbuild`.
 
@@ -119,6 +119,10 @@ jobs:
 The `fail_on_severity` input accepts `critical`, `error`, `warning`, or `none` (default: `error`). The `strict` input remains supported and fails on blocking (critical/error) findings, taking precedence when both are supplied.
 
 The optional `max_diff_chars` and `max_file_diff_chars` inputs configure diff budgets for PR reviews (defaults: `250000` total / `40000` per file). The action exposes coverage details through the `diff_coverage` output and warns when coverage is partial.
+
+Updating the PR description is opt-in: `update_pr_description` defaults to `false`, so PR bodies remain untouched unless you explicitly set `update_pr_description: true`. When enabled, Critique preserves user content outside the marked AI summary block and replaces only the `<!-- AI_SUMMARY_START -->`…`<!-- AI_SUMMARY_END -->` section.
+
+Inline comments include a stable fingerprint marker derived from the finding path, line, severity, and normalized body hash, so re-running on the same findings does not duplicate comments while a changed finding posts an updated comment. Thread discovery and auto-resolution only consider Critique/bot-authored threads: logins ending in `[bot]` and built-in defaults are recognized, and the optional `bot_authors` input accepts a comma-separated list of extra bot logins. Human-authored threads are untouched.
 
 ### Prebuilt Action Bundle
 

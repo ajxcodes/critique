@@ -17,6 +17,13 @@ import { runCritiqueEngine } from '../application/run-critique';
 import { parseOptionalCharBudget } from '../domain/diff-budget';
 import { evaluateFailureThreshold, parseFailOnSeverity } from '../domain/fail-on-severity';
 import {
+  computeFindingFingerprint,
+  extractFingerprintFromBody,
+  formatFingerprintMarker
+} from '../domain/finding-fingerprint';
+import { parseBotAuthorsInput } from '../domain/thread-authorship';
+import type { UnresolvedThread } from '../ports/github-client';
+import {
   AI_REVIEWER_MAX_PR_DIFF_CHARS,
   MSG_CLEAN_DIFF_REVIEW,
   MSG_MAX_DIFF_CHARS_INVALID,
@@ -33,7 +40,8 @@ export async function runGitHubAction(): Promise<void> {
     const standardsPathInput = core.getInput('standards_path');
     const postInlineComments = core.getInput('post_inline_comments') !== 'false';
     const postSummaryComment = core.getInput('post_summary_comment') !== 'false';
-    const updatePrDescription = core.getInput('update_pr_description') !== 'false';
+    const updatePrDescription = core.getInput('update_pr_description') === 'true';
+    const botAuthors = parseBotAuthorsInput(core.getInput('bot_authors'));
     const strict = core.getInput('strict') === 'true';
     const failOnSeverity = parseFailOnSeverity(
       core.getInput('fail_on_severity') || DEFAULT_FAIL_ON_SEVERITY
@@ -62,12 +70,12 @@ export async function runGitHubAction(): Promise<void> {
 
     core.info(`Running Critique code review for PR #${prNumber || 'local'} against base '${baseRef}'...`);
 
-    let unresolvedThreads: any[] = [];
+    let unresolvedThreads: readonly UnresolvedThread[] = [];
     let ghAdapter: GitHubActionsAdapter | null = null;
 
     if (githubToken && prNumber) {
       ghAdapter = new GitHubActionsAdapter(githubToken);
-      unresolvedThreads = [...(await ghAdapter.getUnresolvedThreads(prNumber))];
+      unresolvedThreads = await ghAdapter.getUnresolvedThreads(prNumber, { botAuthors });
       core.info(`Discovered ${unresolvedThreads.length} existing unresolved review thread(s).`);
     }
 
@@ -118,15 +126,21 @@ export async function runGitHubAction(): Promise<void> {
 
     // GitHub PR Integration
     if (ghAdapter && prNumber) {
-      // A. Update PR Description
+      // A. Update PR Description (opt-in via update_pr_description)
       if (updatePrDescription && report.summary) {
         await ghAdapter.updatePullRequestBody(prNumber, report.summary);
         core.info('Updated PR description with AI summary.');
+      } else if (!updatePrDescription) {
+        core.info('Skipping PR description update (update_pr_description is not enabled).');
       }
 
-      // B. Resolve Fixed Conversation Threads
-      if (report.resolvedThreads && report.resolvedThreads.length > 0) {
-        for (const threadId of report.resolvedThreads) {
+      // B. Resolve Fixed Conversation Threads (bot-authored discovered threads only)
+      const discoveredBotThreadIds = new Set(unresolvedThreads.map((t) => t.threadId));
+      const resolvedThreadIds = report.resolvedThreads.filter((id) =>
+        discoveredBotThreadIds.has(id)
+      );
+      if (resolvedThreadIds.length > 0) {
+        for (const threadId of resolvedThreadIds) {
           const ok = await ghAdapter.resolveThread(threadId);
           if (ok) {
             core.info(`Resolved fixed review thread: ${threadId}`);
@@ -137,16 +151,24 @@ export async function runGitHubAction(): Promise<void> {
       // C. Post Inline Comments
       if (postInlineComments && report.findings.length > 0) {
         const prDetails = await ghAdapter.getPullRequest(prNumber);
+        const knownFingerprints = new Set<string>();
+        for (const thread of unresolvedThreads) {
+          const fingerprint =
+            thread.fingerprint ?? extractFingerprintFromBody(thread.body);
+          if (fingerprint) {
+            knownFingerprints.add(fingerprint);
+          }
+        }
+
         for (const finding of report.findings) {
-          const isDuplicate = unresolvedThreads.some(
-            (t) => t.path === finding.path && parseInt(t.line, 10) === finding.line
-          );
-          if (isDuplicate) {
+          const fingerprint = computeFindingFingerprint(finding);
+          if (knownFingerprints.has(fingerprint)) {
             continue;
           }
+          knownFingerprints.add(fingerprint);
 
           const header = finding.getHeader();
-          const commentBody = `${header}${finding.body}\n\n*Powered by Critique AI (${report.modelUsed})*`;
+          const commentBody = `${header}${finding.body}\n\n${formatFingerprintMarker(fingerprint)}\n*Powered by Critique AI (${report.modelUsed})*`;
 
           await ghAdapter.createReviewComment(prNumber, {
             commitId: prDetails.headSha,
@@ -160,14 +182,14 @@ export async function runGitHubAction(): Promise<void> {
 
       // D. Post Run Summary Comment
       if (postSummaryComment) {
-        const resolvedList = report.resolvedThreads.map((id) => `- Resolved Thread: \`${id}\``);
+        const resolvedList = resolvedThreadIds.map((id) => `- Resolved Thread: \`${id}\``);
         const resolvedText = resolvedList.length > 0 ? resolvedList.join('\n') : '_None_';
 
         const newList = report.findings.map((f) => `- \`[${f.severity}]\` \`${f.path}\` (Line ${f.line})`);
         const newCommentsText = newList.length > 0 ? newList.join('\n') : '_None_';
 
         const outstandingList = unresolvedThreads
-          .filter((t) => !report.resolvedThreads.includes(t.threadId))
+          .filter((t) => !resolvedThreadIds.includes(t.threadId))
           .map((t) => `- \`${t.path}\` (Line ${t.line})`);
         const outstandingText = outstandingList.length > 0 ? outstandingList.join('\n') : '_None_';
 
@@ -189,7 +211,7 @@ export async function runGitHubAction(): Promise<void> {
 - **Confidence Level**: **${report.confidence.level}** - *${report.confidence.explanation}*
 - **Model**: *${report.modelUsed}*${diffScopeLine}${diffCoverageLine}
 
-#### 🔧 Comments Resolved (${report.resolvedThreads.length})
+#### 🔧 Comments Resolved (${resolvedThreadIds.length})
 ${resolvedText}
 
 #### 📝 New Comments Added (${report.findings.length})
