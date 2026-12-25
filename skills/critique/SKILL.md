@@ -22,6 +22,8 @@ When the user asks you to perform a code review, run critique, evaluate changes,
    - `--pr <num>`: Review a pull request by number using the GitHub CLI (`gh`).
    - `--fail-on-severity <level>`: Exit with code 1 when findings meet the severity threshold (`critical`, `error`, `warning`, or `none`; default: `none`).
    - `--strict`: Equivalent to `--fail-on-severity error` (exit with code 1 for blocking critical/error findings).
+   - `--max-diff-chars <chars>`: Maximum total diff characters to review (default: `120000`; env `CRITIQUE_MAX_DIFF_CHARS`).
+   - `--max-file-diff-chars <chars>`: Maximum per-file diff characters; larger files are omitted whole and reported (default: `40000`; env `CRITIQUE_MAX_FILE_DIFF_CHARS`).
    - `--json`: Output raw structured JSON instead of formatted Markdown.
 
 3. **Output Presentation**:

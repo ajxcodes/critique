@@ -14,10 +14,13 @@ import {
 } from '../infrastructure/gemini-client';
 import { GitHubActionsAdapter } from '../infrastructure/github-actions-adapter';
 import { runCritiqueEngine } from '../application/run-critique';
+import { parseOptionalCharBudget } from '../domain/diff-budget';
 import { evaluateFailureThreshold, parseFailOnSeverity } from '../domain/fail-on-severity';
 import {
   AI_REVIEWER_MAX_PR_DIFF_CHARS,
   MSG_CLEAN_DIFF_REVIEW,
+  MSG_MAX_DIFF_CHARS_INVALID,
+  MSG_MAX_FILE_DIFF_CHARS_INVALID,
   MSG_MISSING_API_KEY,
   DEFAULT_FAIL_ON_SEVERITY
 } from '../domain/constants';
@@ -34,6 +37,16 @@ export async function runGitHubAction(): Promise<void> {
     const strict = core.getInput('strict') === 'true';
     const failOnSeverity = parseFailOnSeverity(
       core.getInput('fail_on_severity') || DEFAULT_FAIL_ON_SEVERITY
+    );
+    const parsedMaxDiffChars = parseOptionalCharBudget(
+      core.getInput('max_diff_chars'),
+      'maxDiffChars',
+      MSG_MAX_DIFF_CHARS_INVALID
+    );
+    const parsedMaxFileDiffChars = parseOptionalCharBudget(
+      core.getInput('max_file_diff_chars'),
+      'maxFileDiffChars',
+      MSG_MAX_FILE_DIFF_CHARS_INVALID
     );
 
     const apiKey = geminiKeyInput || resolveGeminiApiKey();
@@ -66,7 +79,8 @@ export async function runGitHubAction(): Promise<void> {
       standardsPath: standardsPathInput,
       apiKey,
       githubToken: githubToken || undefined,
-      maxDiffChars: AI_REVIEWER_MAX_PR_DIFF_CHARS,
+      maxDiffChars: parsedMaxDiffChars ?? AI_REVIEWER_MAX_PR_DIFF_CHARS,
+      maxFileDiffChars: parsedMaxFileDiffChars,
       previousThreadsText
     });
 
@@ -75,6 +89,12 @@ export async function runGitHubAction(): Promise<void> {
     );
     const diffProvenanceOutput = report.provenance
       ? JSON.stringify(report.provenance.toJSON())
+      : '';
+    core.info(
+      `Diff coverage: ${report.coverage ? report.coverage.formatSummary() : 'unavailable'}`
+    );
+    const diffCoverageOutput = report.coverage
+      ? JSON.stringify(report.coverage.toJSON())
       : '';
 
     if (report.rawOutput === undefined && report.summary === MSG_CLEAN_DIFF_REVIEW) {
@@ -86,7 +106,12 @@ export async function runGitHubAction(): Promise<void> {
       core.setOutput('error_count', '0');
       core.setOutput('warning_count', '0');
       core.setOutput('diff_provenance', diffProvenanceOutput);
+      core.setOutput('diff_coverage', diffCoverageOutput);
       return;
+    }
+
+    if (report.coverage && report.coverage.isPartial()) {
+      core.warning(report.coverage.formatDiagnostic());
     }
 
     core.info(`Review completed using model: ${report.modelUsed}. Confidence: ${report.confidence.level}.`);
@@ -149,10 +174,20 @@ export async function runGitHubAction(): Promise<void> {
         const diffScopeLine = report.provenance
           ? `\n- **Diff Scope**: \`${report.provenance.formatScopeSummary()}\``
           : '';
+        let diffCoverageLine = '';
+        if (report.coverage) {
+          diffCoverageLine = `\n- **Diff Coverage**: ${report.coverage.formatSummary()}`;
+          if (report.coverage.isPartial()) {
+            const omittedList = report.coverage.formatOmittedList();
+            if (omittedList) {
+              diffCoverageLine += `\n${omittedList}`;
+            }
+          }
+        }
         const summaryBody = `### 🤖 Critique AI Review Run Summary
 
 - **Confidence Level**: **${report.confidence.level}** - *${report.confidence.explanation}*
-- **Model**: *${report.modelUsed}*${diffScopeLine}
+- **Model**: *${report.modelUsed}*${diffScopeLine}${diffCoverageLine}
 
 #### 🔧 Comments Resolved (${report.resolvedThreads.length})
 ${resolvedText}
@@ -178,6 +213,7 @@ ${outstandingText}
     core.setOutput('error_count', report.errorCount().toString());
     core.setOutput('warning_count', report.warningCount().toString());
     core.setOutput('diff_provenance', diffProvenanceOutput);
+    core.setOutput('diff_coverage', diffCoverageOutput);
 
     const threshold = evaluateFailureThreshold(report, { failOnSeverity, strict });
     if (threshold.failed) {

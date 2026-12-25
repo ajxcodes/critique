@@ -19,6 +19,7 @@ export interface AiReviewOptions {
   readonly apiKey?: string;
   readonly githubToken?: string;
   readonly maxDiffChars?: number;
+  readonly maxFileDiffChars?: number;
   readonly previousThreadsText?: string;
 }
 

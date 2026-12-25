@@ -16,9 +16,14 @@ import {
   FAIL_ON_SEVERITY_NONE,
   FailOnSeverity,
   MSG_COMMIT_RANGE_REQUIRED,
-  MSG_FAIL_ON_SEVERITY_REQUIRED
+  MSG_FAIL_ON_SEVERITY_REQUIRED,
+  MSG_MAX_DIFF_CHARS_INVALID,
+  MSG_MAX_DIFF_CHARS_REQUIRED,
+  MSG_MAX_FILE_DIFF_CHARS_INVALID,
+  MSG_MAX_FILE_DIFF_CHARS_REQUIRED
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
+import { parsePositiveCharBudget } from '../domain/diff-budget';
 import { evaluateFailureThreshold, parseFailOnSeverity } from '../domain/fail-on-severity';
 import { ValidationError } from '../domain/errors';
 
@@ -42,6 +47,8 @@ export function parseCliArguments(argv: string[]): CliArguments {
   let timeoutMs: number | undefined;
   let standardsPath: string | undefined;
   let failOnSeverity: FailOnSeverity | undefined;
+  let maxDiffChars: number | undefined;
+  let maxFileDiffChars: number | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -69,6 +76,38 @@ export function parseCliArguments(argv: string[]): CliArguments {
         throw new ValidationError('failOnSeverity', value, MSG_FAIL_ON_SEVERITY_REQUIRED);
       }
       failOnSeverity = parseFailOnSeverity(value);
+    } else if (arg === '--max-diff-chars' || arg.startsWith('--max-diff-chars=')) {
+      let value: string | undefined;
+      if (arg.startsWith('--max-diff-chars=')) {
+        value = arg.slice('--max-diff-chars='.length);
+      } else {
+        value = i + 1 < args.length ? args[i + 1] : undefined;
+        if (value !== undefined && value !== '' && !value.startsWith('-')) {
+          i++;
+        }
+      }
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError('maxDiffChars', value, MSG_MAX_DIFF_CHARS_REQUIRED);
+      }
+      maxDiffChars = parsePositiveCharBudget(value, 'maxDiffChars', MSG_MAX_DIFF_CHARS_INVALID);
+    } else if (arg === '--max-file-diff-chars' || arg.startsWith('--max-file-diff-chars=')) {
+      let value: string | undefined;
+      if (arg.startsWith('--max-file-diff-chars=')) {
+        value = arg.slice('--max-file-diff-chars='.length);
+      } else {
+        value = i + 1 < args.length ? args[i + 1] : undefined;
+        if (value !== undefined && value !== '' && !value.startsWith('-')) {
+          i++;
+        }
+      }
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError('maxFileDiffChars', value, MSG_MAX_FILE_DIFF_CHARS_REQUIRED);
+      }
+      maxFileDiffChars = parsePositiveCharBudget(
+        value,
+        'maxFileDiffChars',
+        MSG_MAX_FILE_DIFF_CHARS_INVALID
+      );
     } else if ((arg === '--base' || arg === '-b') && i + 1 < args.length) {
       baseRef = args[++i];
     } else if ((arg === '--pr' || arg === '-p') && i + 1 < args.length) {
@@ -104,7 +143,9 @@ export function parseCliArguments(argv: string[]): CliArguments {
     strict,
     timeoutMs,
     standardsPath,
-    failOnSeverity
+    failOnSeverity,
+    maxDiffChars,
+    maxFileDiffChars
   };
 }
 
@@ -128,6 +169,10 @@ Options:
                          critical/error findings)
       --json             Output review results in structured JSON format
       --timeout <ms>     Request timeout in milliseconds (default: 60000)
+      --max-diff-chars <chars>
+                         Maximum total diff characters to review (default: 120000)
+      --max-file-diff-chars <chars>
+                         Maximum per-file diff characters; larger files are omitted whole (default: 40000)
   -v, --version          Show version number and exit
   -h, --help             Show this help message and exit
 
@@ -141,8 +186,10 @@ Standards File Cascade:
   6. CONTRIBUTING.md
 
 Environment:
-  GEMINI_API_KEY         Google Gemini API Key (resolved from env, ./.env, or ~/.env)
-  GITHUB_TOKEN           GitHub Personal Access Token (for Copilot fallback or gh CLI)
+  GEMINI_API_KEY                Google Gemini API Key (resolved from env, ./.env, or ~/.env)
+  GITHUB_TOKEN                  GitHub Personal Access Token (for Copilot fallback or gh CLI)
+  CRITIQUE_MAX_DIFF_CHARS       Maximum total diff characters to review (default: 120000)
+  CRITIQUE_MAX_FILE_DIFF_CHARS  Maximum per-file diff characters (default: 40000)
 `);
 }
 
@@ -167,7 +214,9 @@ export async function runCritiqueCli(argv: string[] = process.argv): Promise<num
       prNumber: parsedArgs.prNumber,
       timeoutMs: parsedArgs.timeoutMs,
       standardsPath: parsedArgs.standardsPath,
-      strict: parsedArgs.strict
+      strict: parsedArgs.strict,
+      maxDiffChars: parsedArgs.maxDiffChars,
+      maxFileDiffChars: parsedArgs.maxFileDiffChars
     });
 
     if (parsedArgs.json) {

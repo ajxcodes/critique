@@ -65,6 +65,10 @@ critique --fail-on-severity <level>
 # Fail with exit code 1 if blocking issues are found
 # (--strict is equivalent to --fail-on-severity error)
 critique --strict
+
+# Configure diff budgets (defaults: 120000 total / 40000 per file)
+# Files exceeding the per-file budget are omitted whole and reported
+critique --max-diff-chars 200000 --max-file-diff-chars 50000
 ```
 
 ### Environment Configuration
@@ -72,6 +76,8 @@ Critique reads `GEMINI_API_KEY` from:
 1. Shell environment variables (`export GEMINI_API_KEY="..."`)
 2. Local repository `.env`
 3. Home directory `~/.env`
+
+Diff budget thresholds can be configured with `CRITIQUE_MAX_DIFF_CHARS` (total diff characters, default `120000`) and `CRITIQUE_MAX_FILE_DIFF_CHARS` (per-file diff characters, default `40000`). CLI flags `--max-diff-chars <chars>` and `--max-file-diff-chars <chars>` take precedence over these environment variables.
 
 ---
 
@@ -111,6 +117,8 @@ jobs:
 ```
 
 The `fail_on_severity` input accepts `critical`, `error`, `warning`, or `none` (default: `error`). The `strict` input remains supported and fails on blocking (critical/error) findings, taking precedence when both are supplied.
+
+The optional `max_diff_chars` and `max_file_diff_chars` inputs configure diff budgets for PR reviews (defaults: `250000` total / `40000` per file). The action exposes coverage details through the `diff_coverage` output and warns when coverage is partial.
  
 ### Local CI Testing with `act`
 

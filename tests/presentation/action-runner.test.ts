@@ -3,9 +3,23 @@ import * as core from '@actions/core';
 import { runGitHubAction } from '../../src/presentation/action-runner';
 import { GeminiClient } from '../../src/infrastructure/gemini-client';
 import { DiffProvider } from '../../src/infrastructure/diff-provider';
+import { DiffCoverage } from '../../src/domain/value-objects/diff-coverage';
+import { DIFF_OMIT_REASON_FILE_BUDGET } from '../../src/domain/constants';
 import { DiffProvenance } from '../../src/domain/value-objects/diff-provenance';
 import { StandardsResolver } from '../../src/infrastructure/standards-resolver';
 import { GitHubActionsAdapter } from '../../src/infrastructure/github-actions-adapter';
+
+vi.mock('../../src/application/run-critique', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('../../src/application/run-critique')
+  >();
+  return {
+    ...actual,
+    runCritiqueEngine: vi.fn((...args: Parameters<typeof actual.runCritiqueEngine>) =>
+      actual.runCritiqueEngine(...args)
+    )
+  };
+});
 
 vi.mock('@actions/core');
 vi.mock('@actions/github', () => ({
@@ -26,6 +40,8 @@ vi.mock('../../src/infrastructure/gemini-client');
 vi.mock('../../src/infrastructure/diff-provider');
 vi.mock('../../src/infrastructure/standards-resolver');
 vi.mock('../../src/infrastructure/github-actions-adapter');
+
+import { runCritiqueEngine } from '../../src/application/run-critique';
 
 describe('runGitHubAction', () => {
   const inputs: Record<string, string> = {};
@@ -265,6 +281,79 @@ describe('runGitHubAction', () => {
       .mocked(GitHubActionsAdapter.prototype.createIssueComment)
       .mock.calls.at(-1);
     expect(summaryCall?.[1]).toContain('- **Diff Scope**:');
+  });
+
+  test('passes configured diff budgets and exposes diff coverage output and notice', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['github_token'] = 'fake-token';
+    inputs['max_diff_chars'] = '1111';
+    inputs['max_file_diff_chars'] = '222';
+
+    const provenance = new DiffProvenance({
+      mode: 'base',
+      includeUntracked: false,
+      baseRef: 'origin/main',
+      baseSha: 'a'.repeat(40),
+      headRef: 'HEAD',
+      headSha: 'b'.repeat(40),
+      commitRange: null,
+      prNumber: null
+    });
+    const coverage = new DiffCoverage({
+      totalFiles: 2,
+      includedFiles: ['src/small.ts'],
+      omittedFiles: [
+        { path: 'src/big.ts', reason: DIFF_OMIT_REASON_FILE_BUDGET, charCount: 5000 }
+      ],
+      totalChars: 5200,
+      includedChars: 200,
+      budgetChars: 1111,
+      fileBudgetChars: 222
+    });
+    vi.mocked(DiffProvider.prototype.getDiffWithProvenance).mockResolvedValue({
+      diff: `${provenance.formatDiffHeader()}\n\ndiff --git a/src/small.ts b/src/small.ts\n+const x = 1;`,
+      provenance,
+      coverage
+    });
+
+    setupGeminiResponse([]);
+
+    await runGitHubAction();
+
+    expect(runCritiqueEngine).toHaveBeenCalledWith(
+      expect.objectContaining({ maxDiffChars: 1111, maxFileDiffChars: 222 })
+    );
+
+    const coverageOutputCall = vi
+      .mocked(core.setOutput)
+      .mock.calls.find(([key]) => key === 'diff_coverage');
+    expect(coverageOutputCall).toBeDefined();
+    const coverageOutput = coverageOutputCall?.[1] as string;
+    expect(coverageOutput).toContain('"status":"partial"');
+    expect(coverageOutput).toContain('src/big.ts');
+
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('Partial diff coverage'));
+    expect(core.info).toHaveBeenCalledWith(expect.stringContaining('Diff coverage:'));
+
+    const summaryCall = vi
+      .mocked(GitHubActionsAdapter.prototype.createIssueComment)
+      .mock.calls.at(-1);
+    expect(summaryCall?.[1]).toContain('- **Diff Coverage**: Partial');
+    expect(summaryCall?.[1]).toContain('src/big.ts');
+  });
+
+  test('rejects invalid diff budget inputs before querying Gemini', async () => {
+    inputs['gemini_api_key'] = 'fake-key';
+    inputs['max_diff_chars'] = '0';
+
+    setupGeminiResponse([]);
+
+    await runGitHubAction();
+
+    expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringContaining("Validation failed for field 'maxDiffChars'")
+    );
+    expect(GeminiClient.prototype.query).not.toHaveBeenCalled();
   });
 
   test('emits diff_provenance output on clean-diff skip path', async () => {

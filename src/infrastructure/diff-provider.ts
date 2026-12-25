@@ -8,7 +8,6 @@
 import { CommandExecutorPort } from '../ports/command-executor';
 import { ProcessCommandExecutor } from './process-command-executor';
 import {
-  AI_REVIEWER_MAX_DIFF_CHARS,
   COMMIT_RANGE_FIELD,
   COMMIT_RANGE_SEPARATOR,
   COMMIT_RANGE_SEPARATOR_THREE_DOT,
@@ -17,10 +16,13 @@ import {
   DIFF_MODE_PR,
   DIFF_MODE_STAGED,
   DIFF_MODE_WORKING_TREE,
+  DIFF_SECTION_SEPARATOR,
   MSG_COMMIT_RANGE_GIT_FAILED
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
+import { applyDiffBudget, DiffBudget, resolveDiffBudget } from '../domain/diff-budget';
 import { ValidationError } from '../domain/errors';
+import { DiffCoverage } from '../domain/value-objects/diff-coverage';
 import { DiffProvenance } from '../domain/value-objects/diff-provenance';
 
 export interface DiffProviderOptions {
@@ -29,12 +31,14 @@ export interface DiffProviderOptions {
   readonly baseRef?: string;
   readonly prNumber?: number;
   readonly maxChars?: number;
+  readonly maxFileDiffChars?: number;
   readonly commitRange?: string;
 }
 
 export interface DiffWithProvenance {
   readonly diff: string;
   readonly provenance: DiffProvenance;
+  readonly coverage?: DiffCoverage;
 }
 
 interface ParsedCommitRange {
@@ -108,7 +112,10 @@ export class DiffProvider {
     options: DiffProviderOptions = {}
   ): Promise<DiffWithProvenance> {
     const cwd = options.cwd || process.cwd();
-    const maxChars = options.maxChars || AI_REVIEWER_MAX_DIFF_CHARS;
+    const budget = resolveDiffBudget({
+      maxDiffChars: options.maxChars,
+      maxFileDiffChars: options.maxFileDiffChars
+    });
     const commitRange =
       options.commitRange !== undefined ? validateCommitRange(options.commitRange) : undefined;
 
@@ -126,7 +133,7 @@ export class DiffProvider {
           headSha: metadata.headSha,
           prNumber: options.prNumber
         });
-        return this.buildResult(prRes.stdout, provenance, maxChars);
+        return this.buildResult(prRes.stdout, provenance, budget);
       }
     }
 
@@ -142,7 +149,7 @@ export class DiffProvider {
         headRef: 'HEAD',
         headSha
       });
-      return this.buildResult(res.stdout, provenance, maxChars);
+      return this.buildResult(res.stdout, provenance, budget);
     }
 
     // 3. If explicit commit range passed
@@ -169,7 +176,7 @@ export class DiffProvider {
         headSha,
         commitRange
       });
-      return this.buildResult(res.stdout, provenance, maxChars);
+      return this.buildResult(res.stdout, provenance, budget);
     }
 
     // 4. If baseRef passed
@@ -185,7 +192,7 @@ export class DiffProvider {
         headRef: 'HEAD',
         headSha
       });
-      return this.buildResult(res.stdout, provenance, maxChars);
+      return this.buildResult(res.stdout, provenance, budget);
     }
 
     // 5. Default: check working tree diff (unstaged + staged + non-ignored untracked)
@@ -203,35 +210,36 @@ export class DiffProvider {
         headRef: 'HEAD',
         headSha
       });
-      return this.buildResult(workingTreeDiff, provenance, maxChars);
+      return this.buildResult(workingTreeDiff, provenance, budget);
     }
 
     // 6. Fallback to origin/main...HEAD
     const originMainRes = await this.executor.execute(`git diff origin/main...HEAD -- . ${EXCLUDE_FLAGS}`, { cwd });
     if (originMainRes.exitCode === 0 && originMainRes.stdout.trim()) {
       const provenance = await this.buildBaseProvenance('origin/main', cwd);
-      return this.buildResult(originMainRes.stdout, provenance, maxChars);
+      return this.buildResult(originMainRes.stdout, provenance, budget);
     }
 
     // 7. Fallback to origin/master...HEAD
     const originMasterRes = await this.executor.execute(`git diff origin/master...HEAD -- . ${EXCLUDE_FLAGS}`, { cwd });
     if (originMasterRes.exitCode === 0 && originMasterRes.stdout.trim()) {
       const provenance = await this.buildBaseProvenance('origin/master', cwd);
-      return this.buildResult(originMasterRes.stdout, provenance, maxChars);
+      return this.buildResult(originMasterRes.stdout, provenance, budget);
     }
 
     const emptyHeadSha = await this.resolveRefSha('HEAD', cwd);
-    return {
-      diff: '',
-      provenance: new DiffProvenance({
+    return this.buildResult(
+      '',
+      new DiffProvenance({
         mode: DIFF_MODE_WORKING_TREE,
         includeUntracked: true,
         baseRef: 'HEAD',
         baseSha: emptyHeadSha,
         headRef: 'HEAD',
         headSha: emptyHeadSha
-      })
-    };
+      }),
+      budget
+    );
   }
 
   private async buildBaseProvenance(baseRef: string, cwd: string): Promise<DiffProvenance> {
@@ -250,15 +258,16 @@ export class DiffProvider {
   private buildResult(
     diffBody: string,
     provenance: DiffProvenance,
-    maxChars: number
+    budget: DiffBudget
   ): DiffWithProvenance {
-    const truncated = this.truncate(diffBody, maxChars);
-    if (!truncated) {
-      return { diff: '', provenance };
+    const budgeted = applyDiffBudget(diffBody, budget);
+    if (!budgeted.diff) {
+      return { diff: '', provenance, coverage: budgeted.coverage };
     }
     return {
-      diff: `${provenance.formatDiffHeader()}\n\n${truncated}`,
-      provenance
+      diff: `${provenance.formatDiffHeader()}${DIFF_SECTION_SEPARATOR}${budgeted.diff}`,
+      provenance,
+      coverage: budgeted.coverage
     };
   }
 
@@ -325,13 +334,5 @@ export class DiffProvider {
       }
     }
     return chunks.join('\n\n');
-  }
-
-  private truncate(diffText: string, maxChars: number): string {
-    const trimmed = diffText.trim();
-    if (trimmed.length > maxChars) {
-      return `${trimmed.substring(0, maxChars)}\n\n[Diff truncated due to size limit of ${maxChars} chars]`;
-    }
-    return trimmed;
   }
 }

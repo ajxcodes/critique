@@ -32,6 +32,45 @@ export const AI_REVIEWER_DEFAULT_TIMEOUT_MS = 60000 as const;
 export const AI_REVIEWER_RETRY_DELAY_MS = 2000 as const;
 export const AI_REVIEWER_MAX_DIFF_CHARS = 120000 as const;
 export const AI_REVIEWER_MAX_PR_DIFF_CHARS = 250000 as const;
+export const AI_REVIEWER_MAX_FILE_DIFF_CHARS = 40000 as const;
+export const ENV_VAR_MAX_DIFF_CHARS = 'CRITIQUE_MAX_DIFF_CHARS' as const;
+export const ENV_VAR_MAX_FILE_DIFF_CHARS = 'CRITIQUE_MAX_FILE_DIFF_CHARS' as const;
+
+// Diff Budgeting & Coverage
+export const DIFF_SECTION_SEPARATOR = '\n\n' as const;
+export const DIFF_OMIT_REASON_FILE_BUDGET = 'exceeds-file-budget' as const;
+export const DIFF_OMIT_REASON_TOTAL_BUDGET = 'exceeds-total-budget' as const;
+export const DIFF_OMIT_REASONS = Object.freeze([
+  DIFF_OMIT_REASON_FILE_BUDGET,
+  DIFF_OMIT_REASON_TOTAL_BUDGET
+] as const);
+export type DiffOmitReason = typeof DIFF_OMIT_REASONS[number];
+
+export const DIFF_COVERAGE_STATUS_FULL = 'full' as const;
+export const DIFF_COVERAGE_STATUS_PARTIAL = 'partial' as const;
+export const DIFF_COVERAGE_STATUSES = Object.freeze([
+  DIFF_COVERAGE_STATUS_FULL,
+  DIFF_COVERAGE_STATUS_PARTIAL
+] as const);
+export type DiffCoverageStatus = typeof DIFF_COVERAGE_STATUSES[number];
+
+export const MSG_MAX_DIFF_CHARS_REQUIRED =
+  'A max diff chars value is required (positive integer).' as const;
+export const MSG_MAX_DIFF_CHARS_INVALID =
+  'Max diff chars must be a positive integer.' as const;
+export const MSG_MAX_FILE_DIFF_CHARS_REQUIRED =
+  'A max file diff chars value is required (positive integer).' as const;
+export const MSG_MAX_FILE_DIFF_CHARS_INVALID =
+  'Max file diff chars must be a positive integer.' as const;
+
+export const MSG_DIFF_BUDGET_ALL_FILES_DEFERRED =
+  'No changed files fit within the configured diff budget; review coverage is partial.' as const;
+export const MSG_DIFF_COVERAGE_FULL_PREFIX = 'Full diff coverage: ' as const;
+export const MSG_DIFF_COVERAGE_PARTIAL_PREFIX = 'Partial diff coverage: ' as const;
+export const MSG_DIFF_COVERAGE_PARTIAL_EXPLANATION_PREFIX =
+  'Partial diff coverage reduced confidence:' as const;
+export const MSG_DIFF_COVERAGE_OMITTED_FILES_HEADER =
+  'Omitted files (not included in this diff; do not assume they were reviewed):' as const;
 
 // HTTP Status Codes
 export const HTTP_STATUS_OK = 200 as const;
