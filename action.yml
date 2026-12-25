@@ -27,9 +27,12 @@ inputs:
     required: false
     default: 'true'
   update_pr_description:
-    description: 'Whether to update the PR description with an AI summary (true/false)'
+    description: 'Opt-in: whether to update the PR description with an AI summary inside the AI_SUMMARY_START/AI_SUMMARY_END markers (default false; user content is preserved; true/false)'
     required: false
-    default: 'true'
+    default: 'false'
+  bot_authors:
+    description: 'Optional comma-separated extra bot logins treated as bot-authored for thread discovery and resolution, in addition to logins ending in [bot] and built-in defaults'
+    required: false
   strict:
     description: 'Whether to fail the action step if blocking errors (critical or error) exist (true/false)'
     required: false
@@ -38,6 +41,12 @@ inputs:
     description: 'Minimum finding severity that fails the action step (critical, error, warning, none)'
     required: false
     default: 'error'
+  max_diff_chars:
+    description: 'Maximum total diff characters to review (empty uses default: 250000 for PRs)'
+    required: false
+  max_file_diff_chars:
+    description: 'Maximum per-file diff characters; larger files are omitted whole (empty uses default: 40000)'
+    required: false
 
 outputs:
   summary:
@@ -58,21 +67,20 @@ outputs:
   warning_count:
     description: 'Total number of warning findings'
     value: ${{ steps.run-critique.outputs.warning_count }}
+  diff_provenance:
+    description: 'JSON object describing the reviewed diff provenance (mode, baseRef, baseSha, headRef, headSha, includeUntracked, commitRange, prNumber)'
+    value: ${{ steps.run-critique.outputs.diff_provenance }}
+  diff_coverage:
+    description: 'JSON object describing diff coverage (status, totalFiles, includedFiles, omittedFiles, chars, budgets)'
+    value: ${{ steps.run-critique.outputs.diff_coverage }}
 
 runs:
   using: 'composite'
   steps:
     - name: Setup Node.js for Critique
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
-        node-version: 20
-
-    - name: Install & Build Critique
-      shell: bash
-      working-directory: ${{ github.action_path }}
-      run: |
-        npm ci
-        npm run build
+        node-version: 24
 
     - name: Run Critique Engine
       id: run-critique
@@ -86,8 +94,11 @@ runs:
         INPUT_POST_INLINE_COMMENTS: ${{ inputs.post_inline_comments }}
         INPUT_POST_SUMMARY_COMMENT: ${{ inputs.post_summary_comment }}
         INPUT_UPDATE_PR_DESCRIPTION: ${{ inputs.update_pr_description }}
+        INPUT_BOT_AUTHORS: ${{ inputs.bot_authors }}
         INPUT_STRICT: ${{ inputs.strict }}
         INPUT_FAIL_ON_SEVERITY: ${{ inputs.fail_on_severity }}
+        INPUT_MAX_DIFF_CHARS: ${{ inputs.max_diff_chars }}
+        INPUT_MAX_FILE_DIFF_CHARS: ${{ inputs.max_file_diff_chars }}
         GITHUB_ACTION_PATH: ${{ github.action_path }}
       run: |
         node "${{ github.action_path }}/dist/index.js"

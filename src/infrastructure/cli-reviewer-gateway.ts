@@ -19,6 +19,7 @@ import {
   PATH_USER_LOCAL_CRITIQUE,
   PATH_USER_LOCAL_LEGACY
 } from '../domain/constants';
+import { validateCommitRange } from '../domain/commit-range';
 import { AiReviewReport } from '../domain/value-objects/ai-review-report';
 import {
   AiReviewerPort,
@@ -117,6 +118,8 @@ export class CliReviewerGateway implements AiReviewerPort {
     }
 
     const cwd = options.cwd || process.cwd();
+    const commitRange =
+      options.commitRange !== undefined ? validateCommitRange(options.commitRange) : undefined;
     const resolution = this.resolveReviewer(cwd);
 
     if (resolution.source === RESOLVER_SOURCE_BUNDLED || resolution.source === RESOLVER_SOURCE_NONE) {
@@ -131,6 +134,7 @@ export class CliReviewerGateway implements AiReviewerPort {
     const flags: string[] = ['--json'];
     if (options.staged) flags.push('--staged');
     if (options.baseRef) flags.push(`--base ${options.baseRef}`);
+    if (commitRange) flags.push(`--commit ${commitRange}`);
     if (options.prNumber) flags.push(`--pr ${options.prNumber}`);
 
     const command = execPath.endsWith('.js')

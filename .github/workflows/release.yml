@@ -18,28 +18,40 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
+
+      - name: Verify release tag matches version files
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: node scripts/release-version.mjs check "$RELEASE_TAG"
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify prebuilt action bundle matches source
+        run: npm run verify:bundle
+
       - name: Build critique
         run: npm run build
+
+      - name: Generate action bundle checksum
+        run: sha256sum dist/index.js > dist/index.js.sha256
 
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          gh release create "$TAG" bin/critique.js \
+          gh release create "$TAG" bin/critique.js dist/index.js dist/index.js.sha256 \
             --title "$TAG" \
             --generate-notes
 

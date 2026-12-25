@@ -9,12 +9,18 @@ export interface AiReviewOptions {
   readonly cwd?: string;
   readonly staged?: boolean;
   readonly baseRef?: string;
+  readonly commitRange?: string;
   readonly prNumber?: number;
   readonly timeoutMs?: number;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly bypass?: boolean;
   readonly standardsPath?: string;
   readonly strict?: boolean;
+  readonly apiKey?: string;
+  readonly githubToken?: string;
+  readonly maxDiffChars?: number;
+  readonly maxFileDiffChars?: number;
+  readonly previousThreadsText?: string;
 }
 
 export interface AiReviewerResolution {

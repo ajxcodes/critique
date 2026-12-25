@@ -1,7 +1,7 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "critique",
-  "version": "0.1.6",
+  "version": "0.1.8",
   "description": "Standalone AI Code Reviewer & PR Quality Gatekeeper for CLI, CI/CD, and Antigravity",
   "author": {
     "name": "Alvin Jorrel Pascual",
@@ -26,7 +26,7 @@
     "critique": {
       "name": "critique",
       "description": "Run AI code review on uncommitted or pull request changes",
-      "usage": "/critique [--staged] [--base <ref>] [--pr <num>] [--json] [--strict]"
+      "usage": "/critique [--staged] [--base <ref>] [--commit <range>] [--pr <num>] [--fail-on-severity <level>] [--max-diff-chars <chars>] [--max-file-diff-chars <chars>] [--json] [--strict]"
     }
   }
 }

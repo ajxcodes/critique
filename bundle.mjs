@@ -11,7 +11,7 @@ async function bundle() {
     entryPoints: ['src/index.ts'],
     bundle: true,
     platform: 'node',
-    target: 'node20',
+    target: 'node24',
     outfile: 'dist/index.js',
     sourcemap: true,
     minify: false,
@@ -23,7 +23,7 @@ async function bundle() {
     entryPoints: ['src/presentation/critique-cli.ts'],
     bundle: true,
     platform: 'node',
-    target: 'node20',
+    target: 'node24',
     outfile: 'bin/critique.js',
     banner: {
       js: '#!/usr/bin/env node'

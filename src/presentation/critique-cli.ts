@@ -8,16 +8,30 @@
 import { AiReviewOptions } from '../ports/ai-reviewer';
 import { runCritiqueEngine } from '../application/run-critique';
 import {
+  COMMIT_RANGE_FIELD,
   CRITIQUE_VERSION,
   EXIT_CODE_SUCCESS,
-  EXIT_CODE_FAILURE
+  EXIT_CODE_FAILURE,
+  FAIL_ON_SEVERITY_ERROR,
+  FAIL_ON_SEVERITY_NONE,
+  FailOnSeverity,
+  MSG_COMMIT_RANGE_REQUIRED,
+  MSG_FAIL_ON_SEVERITY_REQUIRED,
+  MSG_MAX_DIFF_CHARS_INVALID,
+  MSG_MAX_DIFF_CHARS_REQUIRED,
+  MSG_MAX_FILE_DIFF_CHARS_INVALID,
+  MSG_MAX_FILE_DIFF_CHARS_REQUIRED
 } from '../domain/constants';
+import { validateCommitRange } from '../domain/commit-range';
+import { parsePositiveCharBudget } from '../domain/diff-budget';
+import { evaluateFailureThreshold, parseFailOnSeverity } from '../domain/fail-on-severity';
+import { ValidationError } from '../domain/errors';
 
 export interface CliArguments extends AiReviewOptions {
   readonly json?: boolean;
   readonly help?: boolean;
   readonly version?: boolean;
-  readonly commitRange?: string;
+  readonly failOnSeverity?: FailOnSeverity;
 }
 
 export function parseCliArguments(argv: string[]): CliArguments {
@@ -32,6 +46,9 @@ export function parseCliArguments(argv: string[]): CliArguments {
   let strict = false;
   let timeoutMs: number | undefined;
   let standardsPath: string | undefined;
+  let failOnSeverity: FailOnSeverity | undefined;
+  let maxDiffChars: number | undefined;
+  let maxFileDiffChars: number | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -45,6 +62,52 @@ export function parseCliArguments(argv: string[]): CliArguments {
       version = true;
     } else if (arg === '--strict') {
       strict = true;
+    } else if (arg === '--fail-on-severity' || arg.startsWith('--fail-on-severity=')) {
+      let value: string | undefined;
+      if (arg.startsWith('--fail-on-severity=')) {
+        value = arg.slice('--fail-on-severity='.length);
+      } else {
+        value = i + 1 < args.length ? args[i + 1] : undefined;
+        if (value !== undefined && value !== '' && !value.startsWith('-')) {
+          i++;
+        }
+      }
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError('failOnSeverity', value, MSG_FAIL_ON_SEVERITY_REQUIRED);
+      }
+      failOnSeverity = parseFailOnSeverity(value);
+    } else if (arg === '--max-diff-chars' || arg.startsWith('--max-diff-chars=')) {
+      let value: string | undefined;
+      if (arg.startsWith('--max-diff-chars=')) {
+        value = arg.slice('--max-diff-chars='.length);
+      } else {
+        value = i + 1 < args.length ? args[i + 1] : undefined;
+        if (value !== undefined && value !== '' && !value.startsWith('-')) {
+          i++;
+        }
+      }
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError('maxDiffChars', value, MSG_MAX_DIFF_CHARS_REQUIRED);
+      }
+      maxDiffChars = parsePositiveCharBudget(value, 'maxDiffChars', MSG_MAX_DIFF_CHARS_INVALID);
+    } else if (arg === '--max-file-diff-chars' || arg.startsWith('--max-file-diff-chars=')) {
+      let value: string | undefined;
+      if (arg.startsWith('--max-file-diff-chars=')) {
+        value = arg.slice('--max-file-diff-chars='.length);
+      } else {
+        value = i + 1 < args.length ? args[i + 1] : undefined;
+        if (value !== undefined && value !== '' && !value.startsWith('-')) {
+          i++;
+        }
+      }
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError('maxFileDiffChars', value, MSG_MAX_FILE_DIFF_CHARS_REQUIRED);
+      }
+      maxFileDiffChars = parsePositiveCharBudget(
+        value,
+        'maxFileDiffChars',
+        MSG_MAX_FILE_DIFF_CHARS_INVALID
+      );
     } else if ((arg === '--base' || arg === '-b') && i + 1 < args.length) {
       baseRef = args[++i];
     } else if ((arg === '--pr' || arg === '-p') && i + 1 < args.length) {
@@ -52,8 +115,13 @@ export function parseCliArguments(argv: string[]): CliArguments {
       if (Number.isSafeInteger(parsed) && parsed > 0) {
         prNumber = parsed;
       }
-    } else if ((arg === '--commit' || arg === '-c') && i + 1 < args.length) {
-      commitRange = args[++i];
+    } else if (arg === '--commit' || arg === '-c') {
+      const value = i + 1 < args.length ? args[i + 1] : undefined;
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        throw new ValidationError(COMMIT_RANGE_FIELD, value, MSG_COMMIT_RANGE_REQUIRED);
+      }
+      commitRange = validateCommitRange(value);
+      i++;
     } else if (arg === '--standards' && i + 1 < args.length) {
       standardsPath = args[++i];
     } else if (arg === '--timeout' && i + 1 < args.length) {
@@ -74,7 +142,10 @@ export function parseCliArguments(argv: string[]): CliArguments {
     version,
     strict,
     timeoutMs,
-    standardsPath
+    standardsPath,
+    failOnSeverity,
+    maxDiffChars,
+    maxFileDiffChars
   };
 }
 
@@ -89,11 +160,19 @@ Options:
   -s, --staged           Review staged changes only (git diff --cached)
   -b, --base <ref>       Review changes against a base branch/commit (git diff <ref>...HEAD)
   -p, --pr <number>      Review a pull request by number (via 'gh pr diff')
-  -c, --commit <range>   Review changes within a git commit range (e.g. HEAD~1..HEAD)
+  -c, --commit <range>   Review changes within a non-empty git commit range (e.g. HEAD~1..HEAD)
       --standards <path> Custom path to markdown review standards document
-      --strict           Exit with code 1 if blocking review issues (critical/error) exist
+      --fail-on-severity <level>
+                         Exit with code 1 when findings meet the severity threshold
+                         (critical, error, warning, none; default: none)
+      --strict           Equivalent to --fail-on-severity error (fails on blocking
+                         critical/error findings)
       --json             Output review results in structured JSON format
       --timeout <ms>     Request timeout in milliseconds (default: 60000)
+      --max-diff-chars <chars>
+                         Maximum total diff characters to review (default: 120000)
+      --max-file-diff-chars <chars>
+                         Maximum per-file diff characters; larger files are omitted whole (default: 40000)
   -v, --version          Show version number and exit
   -h, --help             Show this help message and exit
 
@@ -107,32 +186,37 @@ Standards File Cascade:
   6. CONTRIBUTING.md
 
 Environment:
-  GEMINI_API_KEY         Google Gemini API Key (resolved from env, ./.env, or ~/.env)
-  GITHUB_TOKEN           GitHub Personal Access Token (for Copilot fallback or gh CLI)
+  GEMINI_API_KEY                Google Gemini API Key (resolved from env, ./.env, or ~/.env)
+  GITHUB_TOKEN                  GitHub Personal Access Token (for Copilot fallback or gh CLI)
+  CRITIQUE_MAX_DIFF_CHARS       Maximum total diff characters to review (default: 120000)
+  CRITIQUE_MAX_FILE_DIFF_CHARS  Maximum per-file diff characters (default: 40000)
 `);
 }
 
 export async function runCritiqueCli(argv: string[] = process.argv): Promise<number> {
-  const parsedArgs = parseCliArguments(argv);
-
-  if (parsedArgs.help) {
-    printHelp();
-    return EXIT_CODE_SUCCESS;
-  }
-
-  if (parsedArgs.version) {
-    console.log(`critique v${CRITIQUE_VERSION}`);
-    return EXIT_CODE_SUCCESS;
-  }
-
   try {
+    const parsedArgs = parseCliArguments(argv);
+
+    if (parsedArgs.help) {
+      printHelp();
+      return EXIT_CODE_SUCCESS;
+    }
+
+    if (parsedArgs.version) {
+      console.log(`critique v${CRITIQUE_VERSION}`);
+      return EXIT_CODE_SUCCESS;
+    }
+
     const report = await runCritiqueEngine({
       staged: parsedArgs.staged,
       baseRef: parsedArgs.baseRef,
+      commitRange: parsedArgs.commitRange,
       prNumber: parsedArgs.prNumber,
       timeoutMs: parsedArgs.timeoutMs,
       standardsPath: parsedArgs.standardsPath,
-      strict: parsedArgs.strict
+      strict: parsedArgs.strict,
+      maxDiffChars: parsedArgs.maxDiffChars,
+      maxFileDiffChars: parsedArgs.maxFileDiffChars
     });
 
     if (parsedArgs.json) {
@@ -141,7 +225,15 @@ export async function runCritiqueCli(argv: string[] = process.argv): Promise<num
       console.log(report.formatMarkdownReport());
     }
 
-    if (parsedArgs.strict && report.hasBlockingIssues()) {
+    const threshold = evaluateFailureThreshold(report, {
+      failOnSeverity:
+        parsedArgs.failOnSeverity ??
+        (parsedArgs.strict ? FAIL_ON_SEVERITY_ERROR : FAIL_ON_SEVERITY_NONE),
+      strict: parsedArgs.strict
+    });
+
+    if (threshold.failed) {
+      console.error(threshold.message);
       return EXIT_CODE_FAILURE;
     }
 

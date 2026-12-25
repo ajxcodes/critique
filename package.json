@@ -1,6 +1,6 @@
 {
   "name": "critique",
-  "version": "0.1.6",
+  "version": "0.1.8",
   "description": "Standalone AI Code Reviewer & PR Quality Gatekeeper for CLI and GitHub Actions",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc && npm run bundle",
     "bundle": "node bundle.mjs",
+    "verify:bundle": "node scripts/verify-bundle.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -17,12 +18,13 @@
     "lint:fix": "eslint . --fix",
     "link:skill": "mkdir -p ~/.gemini/config/skills && ln -sfn \"$(pwd)/skills/critique\" ~/.gemini/config/skills/critique",
     "link:plugin": "mkdir -p ~/.gemini/config/plugins && ln -sfn \"$(pwd)\" ~/.gemini/config/plugins/critique",
-    "version:sync": "node -e \"const fs=require('fs');const v=require('./package.json').version;const p=JSON.parse(fs.readFileSync('plugin.json','utf-8'));p.version=v;fs.writeFileSync('plugin.json',JSON.stringify(p,null,2)+'\\n');const r=fs.readFileSync('README.md','utf-8');fs.writeFileSync('README.md',r.replace(/ajxcodes\\/critique@v[\\d.]+/g,'ajxcodes/critique@v'+v));console.log('Synced version to v'+v);\"",
-    "postversion": "npm run version:sync && git add plugin.json README.md",
+    "version:sync": "node scripts/release-version.mjs sync",
+    "version:verify": "node scripts/release-version.mjs verify",
+    "version": "npm run version:sync && git add plugin.json README.md package-lock.json dist/index.js",
     "prepack": "npm run build"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.0.0"
   },
   "author": "Alvin Jorrel Pascual <me@ajx.codes> (https://github.com/ajxcodes)",
   "license": "MIT",
@@ -50,7 +52,7 @@
     "@actions/github": "^6.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.13.9",
+    "@types/node": "^24.0.0",
     "@typescript-eslint/eslint-plugin": "^8.26.0",
     "@typescript-eslint/parser": "^8.26.0",
     "esbuild": "^0.25.0",

@@ -1,10 +1,1 @@
-{
-  "options": {
-    "gateCommands": [
-      "npm run typecheck",
-      "npm run lint",
-      "npm test",
-      "npm run build"
-    ]
-  }
-}
+.codeloop/config.json

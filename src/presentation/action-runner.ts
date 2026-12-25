@@ -9,22 +9,26 @@
 import * as core from '@actions/core';
 import * as github from '@actions/github';
 import {
-  GeminiClient,
   resolveGeminiApiKey,
   resolveGitHubToken
 } from '../infrastructure/gemini-client';
-import { StandardsResolver } from '../infrastructure/standards-resolver';
-import { DiffProvider } from '../infrastructure/diff-provider';
 import { GitHubActionsAdapter } from '../infrastructure/github-actions-adapter';
-import { buildCritiquePrompt } from '../application/run-critique';
-import { AiReviewReport } from '../domain/value-objects/ai-review-report';
+import { runCritiqueEngine } from '../application/run-critique';
+import { parseOptionalCharBudget } from '../domain/diff-budget';
+import { evaluateFailureThreshold, parseFailOnSeverity } from '../domain/fail-on-severity';
+import {
+  computeFindingFingerprint,
+  extractFingerprintFromBody,
+  formatFingerprintMarker
+} from '../domain/finding-fingerprint';
+import { parseBotAuthorsInput } from '../domain/thread-authorship';
+import type { UnresolvedThread } from '../ports/github-client';
 import {
   AI_REVIEWER_MAX_PR_DIFF_CHARS,
+  MSG_CLEAN_DIFF_REVIEW,
+  MSG_MAX_DIFF_CHARS_INVALID,
+  MSG_MAX_FILE_DIFF_CHARS_INVALID,
   MSG_MISSING_API_KEY,
-  FAIL_ON_SEVERITY_CRITICAL,
-  FAIL_ON_SEVERITY_ERROR,
-  FAIL_ON_SEVERITY_WARNING,
-  FAIL_ON_SEVERITY_NONE,
   DEFAULT_FAIL_ON_SEVERITY
 } from '../domain/constants';
 
@@ -36,9 +40,22 @@ export async function runGitHubAction(): Promise<void> {
     const standardsPathInput = core.getInput('standards_path');
     const postInlineComments = core.getInput('post_inline_comments') !== 'false';
     const postSummaryComment = core.getInput('post_summary_comment') !== 'false';
-    const updatePrDescription = core.getInput('update_pr_description') !== 'false';
+    const updatePrDescription = core.getInput('update_pr_description') === 'true';
+    const botAuthors = parseBotAuthorsInput(core.getInput('bot_authors'));
     const strict = core.getInput('strict') === 'true';
-    const failOnSeverityInput = (core.getInput('fail_on_severity') || DEFAULT_FAIL_ON_SEVERITY).trim().toLowerCase();
+    const failOnSeverity = parseFailOnSeverity(
+      core.getInput('fail_on_severity') || DEFAULT_FAIL_ON_SEVERITY
+    );
+    const parsedMaxDiffChars = parseOptionalCharBudget(
+      core.getInput('max_diff_chars'),
+      'maxDiffChars',
+      MSG_MAX_DIFF_CHARS_INVALID
+    );
+    const parsedMaxFileDiffChars = parseOptionalCharBudget(
+      core.getInput('max_file_diff_chars'),
+      'maxFileDiffChars',
+      MSG_MAX_FILE_DIFF_CHARS_INVALID
+    );
 
     const apiKey = geminiKeyInput || resolveGeminiApiKey();
     if (!apiKey) {
@@ -53,14 +70,42 @@ export async function runGitHubAction(): Promise<void> {
 
     core.info(`Running Critique code review for PR #${prNumber || 'local'} against base '${baseRef}'...`);
 
-    // 1. Extract Diff
-    const diffProvider = new DiffProvider();
-    const diffText = await diffProvider.getDiff({
+    let unresolvedThreads: readonly UnresolvedThread[] = [];
+    let ghAdapter: GitHubActionsAdapter | null = null;
+
+    if (githubToken && prNumber) {
+      ghAdapter = new GitHubActionsAdapter(githubToken);
+      unresolvedThreads = await ghAdapter.getUnresolvedThreads(prNumber, { botAuthors });
+      core.info(`Discovered ${unresolvedThreads.length} existing unresolved review thread(s).`);
+    }
+
+    const previousThreadsText = unresolvedThreads.length > 0 ? JSON.stringify(unresolvedThreads, null, 2) : '';
+
+    const report = await runCritiqueEngine({
+      cwd: process.cwd(),
       baseRef: `origin/${baseRef}`,
-      maxChars: AI_REVIEWER_MAX_PR_DIFF_CHARS
+      standardsPath: standardsPathInput,
+      apiKey,
+      githubToken: githubToken || undefined,
+      maxDiffChars: parsedMaxDiffChars ?? AI_REVIEWER_MAX_PR_DIFF_CHARS,
+      maxFileDiffChars: parsedMaxFileDiffChars,
+      previousThreadsText
     });
 
-    if (!diffText || !diffText.trim()) {
+    core.info(
+      `Diff provenance: ${report.provenance ? report.provenance.formatScopeSummary() : 'unavailable'}`
+    );
+    const diffProvenanceOutput = report.provenance
+      ? JSON.stringify(report.provenance.toJSON())
+      : '';
+    core.info(
+      `Diff coverage: ${report.coverage ? report.coverage.formatSummary() : 'unavailable'}`
+    );
+    const diffCoverageOutput = report.coverage
+      ? JSON.stringify(report.coverage.toJSON())
+      : '';
+
+    if (report.rawOutput === undefined && report.summary === MSG_CLEAN_DIFF_REVIEW) {
       core.info('No changes detected in diff. Skipping review.');
       core.setOutput('summary', 'No changes detected in diff. Review skipped.');
       core.setOutput('confidence', 'High');
@@ -68,48 +113,34 @@ export async function runGitHubAction(): Promise<void> {
       core.setOutput('has_blocking_issues', 'false');
       core.setOutput('error_count', '0');
       core.setOutput('warning_count', '0');
+      core.setOutput('diff_provenance', diffProvenanceOutput);
+      core.setOutput('diff_coverage', diffCoverageOutput);
       return;
     }
 
-    // 2. Resolve Standards
-    const standardsResolver = new StandardsResolver();
-    const standards = standardsResolver.resolve(process.cwd(), standardsPathInput);
-    if (standards.path) {
-      core.info(`Enforcing repository standards from: ${standards.path}`);
+    if (report.coverage && report.coverage.isPartial()) {
+      core.warning(report.coverage.formatDiagnostic());
     }
 
-    let unresolvedThreads: any[] = [];
-    let ghAdapter: GitHubActionsAdapter | null = null;
+    core.info(`Review completed using model: ${report.modelUsed}. Confidence: ${report.confidence.level}.`);
 
-    if (githubToken && prNumber) {
-      ghAdapter = new GitHubActionsAdapter(githubToken);
-      unresolvedThreads = [...(await ghAdapter.getUnresolvedThreads(prNumber))];
-      core.info(`Discovered ${unresolvedThreads.length} existing unresolved review thread(s).`);
-    }
-
-    const previousThreadsText = unresolvedThreads.length > 0 ? JSON.stringify(unresolvedThreads, null, 2) : '';
-
-    // 3. Assemble Prompt & Query Gemini
-    const prompt = buildCritiquePrompt(diffText, standards.content, previousThreadsText);
-    const geminiClient = new GeminiClient();
-    const queryResult = await geminiClient.query(prompt, apiKey, {
-      githubTokenFallback: githubToken
-    });
-
-    const report = AiReviewReport.parse(queryResult.text, queryResult.modelUsed);
-    core.info(`Review completed using model: ${queryResult.modelUsed}. Confidence: ${report.confidence.level}.`);
-
-    // 4. GitHub PR Integration
+    // GitHub PR Integration
     if (ghAdapter && prNumber) {
-      // A. Update PR Description
+      // A. Update PR Description (opt-in via update_pr_description)
       if (updatePrDescription && report.summary) {
         await ghAdapter.updatePullRequestBody(prNumber, report.summary);
         core.info('Updated PR description with AI summary.');
+      } else if (!updatePrDescription) {
+        core.info('Skipping PR description update (update_pr_description is not enabled).');
       }
 
-      // B. Resolve Fixed Conversation Threads
-      if (report.resolvedThreads && report.resolvedThreads.length > 0) {
-        for (const threadId of report.resolvedThreads) {
+      // B. Resolve Fixed Conversation Threads (bot-authored discovered threads only)
+      const discoveredBotThreadIds = new Set(unresolvedThreads.map((t) => t.threadId));
+      const resolvedThreadIds = report.resolvedThreads.filter((id) =>
+        discoveredBotThreadIds.has(id)
+      );
+      if (resolvedThreadIds.length > 0) {
+        for (const threadId of resolvedThreadIds) {
           const ok = await ghAdapter.resolveThread(threadId);
           if (ok) {
             core.info(`Resolved fixed review thread: ${threadId}`);
@@ -120,16 +151,24 @@ export async function runGitHubAction(): Promise<void> {
       // C. Post Inline Comments
       if (postInlineComments && report.findings.length > 0) {
         const prDetails = await ghAdapter.getPullRequest(prNumber);
+        const knownFingerprints = new Set<string>();
+        for (const thread of unresolvedThreads) {
+          const fingerprint =
+            thread.fingerprint ?? extractFingerprintFromBody(thread.body);
+          if (fingerprint) {
+            knownFingerprints.add(fingerprint);
+          }
+        }
+
         for (const finding of report.findings) {
-          const isDuplicate = unresolvedThreads.some(
-            (t) => t.path === finding.path && parseInt(t.line, 10) === finding.line
-          );
-          if (isDuplicate) {
+          const fingerprint = computeFindingFingerprint(finding);
+          if (knownFingerprints.has(fingerprint)) {
             continue;
           }
+          knownFingerprints.add(fingerprint);
 
           const header = finding.getHeader();
-          const commentBody = `${header}${finding.body}\n\n*Powered by Critique AI (${queryResult.modelUsed})*`;
+          const commentBody = `${header}${finding.body}\n\n${formatFingerprintMarker(fingerprint)}\n*Powered by Critique AI (${report.modelUsed})*`;
 
           await ghAdapter.createReviewComment(prNumber, {
             commitId: prDetails.headSha,
@@ -143,23 +182,36 @@ export async function runGitHubAction(): Promise<void> {
 
       // D. Post Run Summary Comment
       if (postSummaryComment) {
-        const resolvedList = report.resolvedThreads.map((id) => `- Resolved Thread: \`${id}\``);
+        const resolvedList = resolvedThreadIds.map((id) => `- Resolved Thread: \`${id}\``);
         const resolvedText = resolvedList.length > 0 ? resolvedList.join('\n') : '_None_';
 
         const newList = report.findings.map((f) => `- \`[${f.severity}]\` \`${f.path}\` (Line ${f.line})`);
         const newCommentsText = newList.length > 0 ? newList.join('\n') : '_None_';
 
         const outstandingList = unresolvedThreads
-          .filter((t) => !report.resolvedThreads.includes(t.threadId))
+          .filter((t) => !resolvedThreadIds.includes(t.threadId))
           .map((t) => `- \`${t.path}\` (Line ${t.line})`);
         const outstandingText = outstandingList.length > 0 ? outstandingList.join('\n') : '_None_';
 
+        const diffScopeLine = report.provenance
+          ? `\n- **Diff Scope**: \`${report.provenance.formatScopeSummary()}\``
+          : '';
+        let diffCoverageLine = '';
+        if (report.coverage) {
+          diffCoverageLine = `\n- **Diff Coverage**: ${report.coverage.formatSummary()}`;
+          if (report.coverage.isPartial()) {
+            const omittedList = report.coverage.formatOmittedList();
+            if (omittedList) {
+              diffCoverageLine += `\n${omittedList}`;
+            }
+          }
+        }
         const summaryBody = `### 🤖 Critique AI Review Run Summary
 
 - **Confidence Level**: **${report.confidence.level}** - *${report.confidence.explanation}*
-- **Model**: *${queryResult.modelUsed}*
+- **Model**: *${report.modelUsed}*${diffScopeLine}${diffCoverageLine}
 
-#### 🔧 Comments Resolved (${report.resolvedThreads.length})
+#### 🔧 Comments Resolved (${resolvedThreadIds.length})
 ${resolvedText}
 
 #### 📝 New Comments Added (${report.findings.length})
@@ -182,44 +234,15 @@ ${outstandingText}
     core.setOutput('has_blocking_issues', report.hasBlockingIssues().toString());
     core.setOutput('error_count', report.errorCount().toString());
     core.setOutput('warning_count', report.warningCount().toString());
+    core.setOutput('diff_provenance', diffProvenanceOutput);
+    core.setOutput('diff_coverage', diffCoverageOutput);
 
-    if (strict && report.hasBlockingIssues()) {
-      core.setFailed(`Critique review failed with ${report.errorCount()} blocking error(s).`);
-    } else {
-      let failed = false;
-      let count = 0;
-
-      switch (failOnSeverityInput) {
-        case FAIL_ON_SEVERITY_CRITICAL:
-          count = report.criticalCount();
-          failed = count > 0;
-          break;
-        case FAIL_ON_SEVERITY_ERROR:
-          count = report.errorCount();
-          failed = count > 0;
-          break;
-        case FAIL_ON_SEVERITY_WARNING:
-          count = report.errorCount() + report.warningCount();
-          failed = count > 0;
-          break;
-        case FAIL_ON_SEVERITY_NONE:
-          failed = false;
-          break;
-        default:
-          count = report.errorCount();
-          failed = count > 0;
-          break;
-      }
-
-      if (failed) {
-        const breakdown =
-          failOnSeverityInput === FAIL_ON_SEVERITY_WARNING && report.errorCount() > 0
-            ? ` (${report.errorCount()} error(s), ${report.warningCount()} warning(s))`
-            : '';
-        core.setFailed(
-          `Critique review failed with ${count} finding(s) meeting severity threshold '${failOnSeverityInput}'${breakdown}.`
-        );
-      }
+    const threshold = evaluateFailureThreshold(report, { failOnSeverity, strict });
+    if (threshold.failed) {
+      core.setFailed(
+        threshold.message ??
+          `Critique review failed with ${threshold.count} finding(s) meeting severity threshold '${threshold.severity}'.`
+      );
     }
   } catch (error) {
     core.setFailed(`Critique action failed: ${error instanceof Error ? error.message : String(error)}`);

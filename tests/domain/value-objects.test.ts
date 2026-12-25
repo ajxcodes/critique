@@ -3,11 +3,14 @@ import {
   ReviewConfidence,
   AiReviewFinding,
   AiReviewReport,
+  DiffProvenance,
   ValidationError,
   AiReviewerError,
   CONFIDENCE_HIGH,
   CONFIDENCE_MEDIUM,
   CONFIDENCE_LOW,
+  DiffCoverage,
+  DIFF_OMIT_REASON_FILE_BUDGET,
 } from '../../src/domain';
 
 describe('ReviewConfidence Value Object', () => {
@@ -214,5 +217,140 @@ Hope this helps!`;
   test('throws AiReviewerError on unparseable JSON', () => {
     expect(() => AiReviewReport.parse('This is not json { [')).toThrow(AiReviewerError);
     expect(() => AiReviewReport.parse('')).toThrow(AiReviewerError);
+  });
+
+  test('toJSON includes additive provenance field while preserving existing report keys', () => {
+    const provenance = new DiffProvenance({
+      mode: 'base',
+      includeUntracked: false,
+      baseRef: 'origin/main',
+      baseSha: 'a'.repeat(40),
+      headRef: 'HEAD',
+      headSha: 'b'.repeat(40),
+      commitRange: null,
+      prNumber: null
+    });
+
+    const rawJson = JSON.stringify({
+      summary: 'Base review summary',
+      confidenceLevel: 'High',
+      confidenceExplanation: 'Clear isolated diff',
+      resolvedThreads: ['thread-1'],
+      comments: []
+    });
+
+    const report = AiReviewReport.parse(rawJson, 'gemini-2.5-pro', provenance);
+    const json = report.toJSON();
+
+    for (const key of [
+      'summary',
+      'confidenceLevel',
+      'confidenceExplanation',
+      'resolvedThreads',
+      'comments',
+      'bypassed',
+      'diagnosticMessage',
+      'modelUsed'
+    ]) {
+      expect(json).toHaveProperty(key);
+    }
+    expect(json.summary).toBe('Base review summary');
+    expect(json.confidenceLevel).toBe('High');
+    expect(json.confidenceExplanation).toBe('Clear isolated diff');
+    expect(json.resolvedThreads).toEqual(['thread-1']);
+    expect(json.comments).toEqual([]);
+    expect(json.bypassed).toBe(false);
+    expect(json.modelUsed).toBe('gemini-2.5-pro');
+    expect(json.provenance).toEqual(provenance.toJSON());
+
+    const markdown = report.formatMarkdownReport();
+    expect(markdown).toContain('**Diff scope:**');
+    expect(markdown).toContain('mode=base');
+
+    const reportWithoutProvenance = AiReviewReport.parse(rawJson, 'gemini-2.5-pro');
+    expect(reportWithoutProvenance.toJSON().provenance).toBeNull();
+  });
+
+  test('applies partial coverage by capping confidence and emitting an omission notice', () => {
+    const partialCoverage = new DiffCoverage({
+      totalFiles: 2,
+      includedFiles: ['src/small.ts'],
+      omittedFiles: [
+        { path: 'src/big.ts', reason: DIFF_OMIT_REASON_FILE_BUDGET, charCount: 900 }
+      ],
+      totalChars: 1000,
+      includedChars: 100,
+      budgetChars: 2000,
+      fileBudgetChars: 500
+    });
+    const fullCoverage = new DiffCoverage({
+      totalFiles: 2,
+      includedFiles: ['src/small.ts', 'src/other.ts'],
+      omittedFiles: [],
+      totalChars: 300,
+      includedChars: 300,
+      budgetChars: 2000,
+      fileBudgetChars: 500
+    });
+
+    const rawJson = JSON.stringify({
+      summary: 'Review summary',
+      confidenceLevel: 'High',
+      confidenceExplanation: 'Original confidence explanation.',
+      resolvedThreads: [],
+      comments: []
+    });
+    const original = AiReviewReport.parse(rawJson, 'gemini-2.5-pro');
+    const partial = original.applyCoverage(partialCoverage);
+
+    expect(partial.confidence.level).toBe(CONFIDENCE_MEDIUM);
+    expect(partial.confidence.isMedium()).toBe(true);
+    expect(partial.confidence.explanation).toContain('Original confidence explanation.');
+    expect(partial.confidence.explanation).toContain('Partial diff coverage');
+    expect(partial.diagnosticMessage).toContain('Partial diff coverage');
+    expect(partial.diagnosticMessage).toContain('src/big.ts');
+    expect(partial.diagnosticMessage).toContain(DIFF_OMIT_REASON_FILE_BUDGET);
+    expect(partial.hasBlockingIssues()).toBe(false);
+    expect(partial.isPassing()).toBe(false);
+
+    const partialJson = partial.toJSON();
+    const coverageJson = partialJson.coverage as Record<string, unknown>;
+    expect(coverageJson.status).toBe('partial');
+    expect(coverageJson.omittedFiles).toEqual([
+      { path: 'src/big.ts', reason: DIFF_OMIT_REASON_FILE_BUDGET, charCount: 900 }
+    ]);
+
+    const partialMarkdown = partial.formatMarkdownReport();
+    expect(partialMarkdown).toContain('**Diff coverage:** Partial');
+    expect(partialMarkdown).toContain('- `src/big.ts` (exceeds-file-budget, 900 chars)');
+    expect(partialMarkdown).toContain('> **Notice:**');
+
+    const full = original.applyCoverage(fullCoverage);
+    expect(full.confidence.isHigh()).toBe(true);
+    expect(full.confidence.level).toBe(CONFIDENCE_HIGH);
+    expect(full.diagnosticMessage).toBeUndefined();
+    expect(full.formatMarkdownReport()).toContain('**Diff coverage:** Full');
+
+    const mediumReport = AiReviewReport.parse(
+      JSON.stringify({
+        summary: 'Medium review',
+        confidenceLevel: 'Medium',
+        confidenceExplanation: 'Medium explanation',
+        resolvedThreads: [],
+        comments: []
+      })
+    ).applyCoverage(partialCoverage);
+    expect(mediumReport.confidence.level).toBe(CONFIDENCE_MEDIUM);
+
+    const lowReport = AiReviewReport.parse(
+      JSON.stringify({
+        summary: 'Low review',
+        confidenceLevel: 'Low',
+        confidenceExplanation: 'Low explanation',
+        resolvedThreads: [],
+        comments: []
+      })
+    ).applyCoverage(partialCoverage);
+    expect(lowReport.confidence.level).toBe(CONFIDENCE_LOW);
   });
 });

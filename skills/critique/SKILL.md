@@ -16,11 +16,19 @@ When the user asks you to perform a code review, run critique, evaluate changes,
 
 2. **Flag Guidance**:
    Append options to the resolver command based on user intent:
-   - `--staged`: Review only staged git changes (`git diff --cached`).
-   - `--base <branch>`: Review changes against a specific base branch or commit (e.g., `--base origin/main`).
-   - `--pr <num>`: Review a pull request by number using the GitHub CLI (`gh`).
-   - `--strict`: Exit with code 1 if blocking or warning issues are detected.
+   - `-s, --staged`: Review only staged git changes (`git diff --cached`).
+   - `-b, --base <ref>`: Review changes against a specific base branch or commit (e.g., `--base origin/main`).
+   - `-p, --pr <number>`: Review a pull request by number using the GitHub CLI (`gh pr diff <number>`).
+   - `-c, --commit <range>`: Review only changes within the specified non-empty git commit range (e.g., `--commit HEAD~1..HEAD`).
+   - `--standards <path>`: Custom path to a markdown review standards document, overriding the discovery cascade.
+   - `--fail-on-severity <level>`: Exit with code 1 when findings meet the severity threshold (`critical`, `error`, `warning`, or `none`; default: `none`).
+   - `--strict`: Equivalent to `--fail-on-severity error` (exit with code 1 for blocking critical/error findings).
+   - `--max-diff-chars <chars>`: Maximum total diff characters to review (default: `120000`; env `CRITIQUE_MAX_DIFF_CHARS`).
+   - `--max-file-diff-chars <chars>`: Maximum per-file diff characters; larger files are omitted whole and reported (default: `40000`; env `CRITIQUE_MAX_FILE_DIFF_CHARS`).
+   - `--timeout <ms>`: Model request timeout in milliseconds (default: `60000`).
    - `--json`: Output raw structured JSON instead of formatted Markdown.
+   - `-v, --version`: Show the version number and exit.
+   - `-h, --help`: Show the CLI help message and exit.
 
 3. **Output Presentation**:
    - Wait for the command to complete.

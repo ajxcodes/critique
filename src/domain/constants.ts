@@ -32,6 +32,45 @@ export const AI_REVIEWER_DEFAULT_TIMEOUT_MS = 60000 as const;
 export const AI_REVIEWER_RETRY_DELAY_MS = 2000 as const;
 export const AI_REVIEWER_MAX_DIFF_CHARS = 120000 as const;
 export const AI_REVIEWER_MAX_PR_DIFF_CHARS = 250000 as const;
+export const AI_REVIEWER_MAX_FILE_DIFF_CHARS = 40000 as const;
+export const ENV_VAR_MAX_DIFF_CHARS = 'CRITIQUE_MAX_DIFF_CHARS' as const;
+export const ENV_VAR_MAX_FILE_DIFF_CHARS = 'CRITIQUE_MAX_FILE_DIFF_CHARS' as const;
+
+// Diff Budgeting & Coverage
+export const DIFF_SECTION_SEPARATOR = '\n\n' as const;
+export const DIFF_OMIT_REASON_FILE_BUDGET = 'exceeds-file-budget' as const;
+export const DIFF_OMIT_REASON_TOTAL_BUDGET = 'exceeds-total-budget' as const;
+export const DIFF_OMIT_REASONS = Object.freeze([
+  DIFF_OMIT_REASON_FILE_BUDGET,
+  DIFF_OMIT_REASON_TOTAL_BUDGET
+] as const);
+export type DiffOmitReason = typeof DIFF_OMIT_REASONS[number];
+
+export const DIFF_COVERAGE_STATUS_FULL = 'full' as const;
+export const DIFF_COVERAGE_STATUS_PARTIAL = 'partial' as const;
+export const DIFF_COVERAGE_STATUSES = Object.freeze([
+  DIFF_COVERAGE_STATUS_FULL,
+  DIFF_COVERAGE_STATUS_PARTIAL
+] as const);
+export type DiffCoverageStatus = typeof DIFF_COVERAGE_STATUSES[number];
+
+export const MSG_MAX_DIFF_CHARS_REQUIRED =
+  'A max diff chars value is required (positive integer).' as const;
+export const MSG_MAX_DIFF_CHARS_INVALID =
+  'Max diff chars must be a positive integer.' as const;
+export const MSG_MAX_FILE_DIFF_CHARS_REQUIRED =
+  'A max file diff chars value is required (positive integer).' as const;
+export const MSG_MAX_FILE_DIFF_CHARS_INVALID =
+  'Max file diff chars must be a positive integer.' as const;
+
+export const MSG_DIFF_BUDGET_ALL_FILES_DEFERRED =
+  'No changed files fit within the configured diff budget; review coverage is partial.' as const;
+export const MSG_DIFF_COVERAGE_FULL_PREFIX = 'Full diff coverage: ' as const;
+export const MSG_DIFF_COVERAGE_PARTIAL_PREFIX = 'Partial diff coverage: ' as const;
+export const MSG_DIFF_COVERAGE_PARTIAL_EXPLANATION_PREFIX =
+  'Partial diff coverage reduced confidence:' as const;
+export const MSG_DIFF_COVERAGE_OMITTED_FILES_HEADER =
+  'Omitted files (not included in this diff; do not assume they were reviewed):' as const;
 
 // HTTP Status Codes
 export const HTTP_STATUS_OK = 200 as const;
@@ -83,7 +122,18 @@ export const FAIL_ON_SEVERITY_CRITICAL = 'critical';
 export const FAIL_ON_SEVERITY_ERROR = 'error';
 export const FAIL_ON_SEVERITY_WARNING = 'warning';
 export const FAIL_ON_SEVERITY_NONE = 'none';
+export const FAIL_ON_SEVERITY_LEVELS = Object.freeze([
+  FAIL_ON_SEVERITY_CRITICAL,
+  FAIL_ON_SEVERITY_ERROR,
+  FAIL_ON_SEVERITY_WARNING,
+  FAIL_ON_SEVERITY_NONE
+] as const);
+export type FailOnSeverity = typeof FAIL_ON_SEVERITY_LEVELS[number];
 export const DEFAULT_FAIL_ON_SEVERITY = FAIL_ON_SEVERITY_ERROR;
+export const MSG_FAIL_ON_SEVERITY_REQUIRED =
+  'A fail-on-severity value is required (critical, error, warning, or none).' as const;
+export const MSG_INVALID_FAIL_ON_SEVERITY =
+  `Fail-on-severity must be one of: ${FAIL_ON_SEVERITY_LEVELS.join(', ')}.` as const;
 
 // Severity Icons & Headers
 export const SEVERITY_ICON_CRITICAL = '🔴' as const;
@@ -167,6 +217,27 @@ export const REGEX_WORKFLOW_PROMPT = /const\s+prompt\s*=\s*`([\s\S]*?)`;/;
 export const REGEX_SEVERITY = /^(critical|error|warning|suggestion|info)$/i;
 export const REGEX_CONFIDENCE = /^(high|medium|low)$/i;
 
+// Commit Range Validation
+export const COMMIT_RANGE_FIELD = 'commitRange' as const;
+export const COMMIT_RANGE_SEPARATOR = '..' as const;
+export const COMMIT_RANGE_SEPARATOR_THREE_DOT = '...' as const;
+export const REGEX_COMMIT_RANGE_WHITESPACE = /\s/;
+export const REGEX_COMMIT_RANGE_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_.\/~^@{}+-]*$/;
+export const MSG_COMMIT_RANGE_REQUIRED =
+  'A non-empty commit range is required (for example: HEAD~1..HEAD).' as const;
+export const MSG_COMMIT_RANGE_INVALID =
+  'Commit range must be a single git revision or a range using ".." or "..." with safe ref segments (for example: HEAD~1..HEAD).' as const;
+export const MSG_COMMIT_RANGE_GIT_FAILED =
+  'Failed to compute git diff for commit range.' as const;
+
+// Diff Provenance
+export const DIFF_MODE_WORKING_TREE = 'working-tree' as const;
+export const DIFF_MODE_STAGED = 'staged' as const;
+export const DIFF_MODE_BASE = 'base' as const;
+export const DIFF_MODE_COMMIT_RANGE = 'commit-range' as const;
+export const DIFF_MODE_PR = 'pr' as const;
+export const DIFF_PROVENANCE_HEADER_PREFIX = '# Diff provenance: ' as const;
+
 // Presentation & Output Constants
 // In bundled builds, version is injected at build time from package.json via esbuild define.
 // In test/non-bundled environments (e.g. Vitest), falls back to reading package.json directly.
@@ -189,6 +260,8 @@ export const BANNER_CODE_COMMENTS = '## 📝 Code Comments' as const;
 export const BANNER_SUMMARY = '## Summary' as const;
 export const MSG_NO_DIFF_FOUND = 'No diff found. Exiting.' as const;
 export const MSG_CLEAN_DIFF_REVIEW = 'No uncommitted changes or working tree diff found.' as const;
+export const DIFF_HEADER_INCLUDE_UNTRACKED =
+  '# Diff scope: working tree (include-untracked: non-ignored untracked files are included)' as const;
 export const MSG_NO_ISSUES_FOUND = '*No issues found! Great job!* 🚀' as const;
 export const MSG_MISSING_API_KEY =
   'Error: GEMINI_API_KEY is not set.\nPlease ensure it is set in ~/.env, .env, or in your environment variables.' as const;
@@ -199,6 +272,24 @@ export const AI_SUMMARY_START_MARKER = '<!-- AI_SUMMARY_START -->' as const;
 export const AI_SUMMARY_END_MARKER = '<!-- AI_SUMMARY_END -->' as const;
 export const AI_SUGGESTION_PREFIX = '🤖 **Critique AI Suggestion**' as const;
 
+// Finding Fingerprint & Comment Authorship
+export const FINGERPRINT_MARKER_PREFIX = '<!-- critique:fingerprint:' as const;
+export const FINGERPRINT_MARKER_SUFFIX = ' -->' as const;
+export const REGEX_FINGERPRINT_MARKER = /<!--\s*critique:fingerprint:([0-9a-f]{64})\s*-->/i;
+export const CRITIQUE_COMMENT_MARKERS = Object.freeze([
+  'Critique AI Suggestion',
+  'Antigravity AI Suggestion',
+  'Powered by Google Gemini',
+  'Powered by Critique AI'
+] as const);
+export const BOT_LOGIN_SUFFIX = '[bot]' as const;
+export const DEFAULT_BOT_AUTHORS = Object.freeze([
+  'github-actions[bot]',
+  'github-actions',
+  'critique[bot]',
+  'critique-ai[bot]'
+] as const);
+
 // Default System Instructions
 export const DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION = `You are Critique, an expert senior software engineer and quality gatekeeper conducting a code review.
 
@@ -206,9 +297,18 @@ Context & Review Standards:
 - You MUST carefully review the code changes in the diff.
 - Verify adherence to repository standards and architectural patterns.
 - Ensure you provide inline comments for any logic flaws, security vulnerabilities, performance regressions, or incorrect API usage.
-- Categorize comment severity strictly as "critical", "error", "warning", "suggestion", or "info".
-- Any "critical" or "error" comment indicates a blocking issue.
 - Avoid nitpicks on unchanged code.
+
+Severity Impact Rubric:
+- Severity describes the impact of a real defect if it is real — not the criticality of the file, line, or surrounding code where the comment is anchored.
+- "critical": the change introduces a severe defect (for example data loss, security vulnerability, crash, or broken core behavior) that must block merging.
+- "error": the change introduces a real defect or violates an explicit requirement or standard that must block merging.
+- "warning": a likely defect or risk that does not block merging until confirmed.
+- "suggestion": an optional improvement or refactor with no correctness impact.
+- "info": a neutral note, observation, or confirmation with no defect.
+- Affirmations and confirmations (for example "this looks correct" or "verified this is handled") are at most "info" regardless of how critical the touched line is; never emit an affirmation or confirmation as a blocking severity ("critical" or "error"), and do not assign them "warning" or "suggestion".
+- If a finding requests no change (including an affirmation, confirmation, or already-satisfied suggestion), label it "info" or omit it; never assign it "critical", "error", "warning", or "suggestion".
+- Any "critical" or "error" comment indicates a blocking issue. Only assign those severities to a real, actionable defect with concrete failure impact.
 
 You must respond with a SINGLE JSON object with the following structure:
 {
