@@ -10,11 +10,18 @@ import { ProcessCommandExecutor } from './process-command-executor';
 import {
   AI_REVIEWER_MAX_DIFF_CHARS,
   COMMIT_RANGE_FIELD,
-  DIFF_HEADER_INCLUDE_UNTRACKED,
+  COMMIT_RANGE_SEPARATOR,
+  COMMIT_RANGE_SEPARATOR_THREE_DOT,
+  DIFF_MODE_BASE,
+  DIFF_MODE_COMMIT_RANGE,
+  DIFF_MODE_PR,
+  DIFF_MODE_STAGED,
+  DIFF_MODE_WORKING_TREE,
   MSG_COMMIT_RANGE_GIT_FAILED
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
 import { ValidationError } from '../domain/errors';
+import { DiffProvenance } from '../domain/value-objects/diff-provenance';
 
 export interface DiffProviderOptions {
   readonly cwd?: string;
@@ -23,6 +30,49 @@ export interface DiffProviderOptions {
   readonly prNumber?: number;
   readonly maxChars?: number;
   readonly commitRange?: string;
+}
+
+export interface DiffWithProvenance {
+  readonly diff: string;
+  readonly provenance: DiffProvenance;
+}
+
+interface ParsedCommitRange {
+  readonly left: string | null;
+  readonly right: string;
+}
+
+interface PrMetadata {
+  readonly baseRef: string | null;
+  readonly headRef: string | null;
+  readonly baseSha: string | null;
+  readonly headSha: string | null;
+}
+
+const REGEX_SHA = /^[0-9a-f]{7,40}$/;
+
+function isValidSha(value: unknown): value is string {
+  return typeof value === 'string' && REGEX_SHA.test(value);
+}
+
+function parseCommitRangeSegments(raw: string): ParsedCommitRange {
+  const threeDotIndex = raw.indexOf(COMMIT_RANGE_SEPARATOR_THREE_DOT);
+  if (threeDotIndex !== -1) {
+    return {
+      left: raw.slice(0, threeDotIndex),
+      right: raw.slice(threeDotIndex + COMMIT_RANGE_SEPARATOR_THREE_DOT.length)
+    };
+  }
+
+  const twoDotIndex = raw.indexOf(COMMIT_RANGE_SEPARATOR);
+  if (twoDotIndex !== -1) {
+    return {
+      left: raw.slice(0, twoDotIndex),
+      right: raw.slice(twoDotIndex + COMMIT_RANGE_SEPARATOR.length)
+    };
+  }
+
+  return { left: null, right: raw };
 }
 
 const EXCLUDE_PATHSPECS = [
@@ -51,6 +101,12 @@ export class DiffProvider {
   }
 
   public async getDiff(options: DiffProviderOptions = {}): Promise<string> {
+    return (await this.getDiffWithProvenance(options)).diff;
+  }
+
+  public async getDiffWithProvenance(
+    options: DiffProviderOptions = {}
+  ): Promise<DiffWithProvenance> {
     const cwd = options.cwd || process.cwd();
     const maxChars = options.maxChars || AI_REVIEWER_MAX_DIFF_CHARS;
     const commitRange =
@@ -60,14 +116,33 @@ export class DiffProvider {
     if (options.prNumber) {
       const prRes = await this.executor.execute(`gh pr diff ${options.prNumber}`, { cwd });
       if (prRes.exitCode === 0 && prRes.stdout.trim()) {
-        return this.truncate(prRes.stdout, maxChars);
+        const metadata = await this.resolvePrMetadata(options.prNumber, cwd);
+        const provenance = new DiffProvenance({
+          mode: DIFF_MODE_PR,
+          includeUntracked: false,
+          baseRef: metadata.baseRef,
+          baseSha: metadata.baseSha,
+          headRef: metadata.headRef,
+          headSha: metadata.headSha,
+          prNumber: options.prNumber
+        });
+        return this.buildResult(prRes.stdout, provenance, maxChars);
       }
     }
 
     // 2. If staged flag passed
     if (options.staged) {
       const res = await this.executor.execute(`git diff --cached -- . ${EXCLUDE_FLAGS}`, { cwd });
-      return this.truncate(res.stdout, maxChars);
+      const headSha = await this.resolveRefSha('HEAD', cwd);
+      const provenance = new DiffProvenance({
+        mode: DIFF_MODE_STAGED,
+        includeUntracked: false,
+        baseRef: 'HEAD',
+        baseSha: headSha,
+        headRef: 'HEAD',
+        headSha
+      });
+      return this.buildResult(res.stdout, provenance, maxChars);
     }
 
     // 3. If explicit commit range passed
@@ -81,13 +156,36 @@ export class DiffProvider {
           stderr ? `${MSG_COMMIT_RANGE_GIT_FAILED} ${stderr}` : MSG_COMMIT_RANGE_GIT_FAILED
         );
       }
-      return this.truncate(res.stdout, maxChars);
+      const segments = parseCommitRangeSegments(commitRange);
+      const baseSha =
+        segments.left !== null ? await this.resolveRefSha(segments.left, cwd) : null;
+      const headSha = await this.resolveRefSha(segments.right, cwd);
+      const provenance = new DiffProvenance({
+        mode: DIFF_MODE_COMMIT_RANGE,
+        includeUntracked: false,
+        baseRef: segments.left,
+        baseSha,
+        headRef: segments.right,
+        headSha,
+        commitRange
+      });
+      return this.buildResult(res.stdout, provenance, maxChars);
     }
 
     // 4. If baseRef passed
     if (options.baseRef) {
       const res = await this.executor.execute(`git diff ${options.baseRef}...HEAD -- . ${EXCLUDE_FLAGS}`, { cwd });
-      return this.truncate(res.stdout, maxChars);
+      const baseSha = await this.resolveRefSha(options.baseRef, cwd);
+      const headSha = await this.resolveRefSha('HEAD', cwd);
+      const provenance = new DiffProvenance({
+        mode: DIFF_MODE_BASE,
+        includeUntracked: false,
+        baseRef: options.baseRef,
+        baseSha,
+        headRef: 'HEAD',
+        headSha
+      });
+      return this.buildResult(res.stdout, provenance, maxChars);
     }
 
     // 5. Default: check working tree diff (unstaged + staged + non-ignored untracked)
@@ -96,22 +194,114 @@ export class DiffProvider {
     const untrackedDiff = (await this.collectUntrackedDiff(cwd)).trim();
     const workingTreeDiff = [trackedDiff, untrackedDiff].filter(Boolean).join('\n\n');
     if (workingTreeDiff) {
-      return this.truncate(`${DIFF_HEADER_INCLUDE_UNTRACKED}\n\n${workingTreeDiff}`, maxChars);
+      const headSha = await this.resolveRefSha('HEAD', cwd);
+      const provenance = new DiffProvenance({
+        mode: DIFF_MODE_WORKING_TREE,
+        includeUntracked: true,
+        baseRef: 'HEAD',
+        baseSha: headSha,
+        headRef: 'HEAD',
+        headSha
+      });
+      return this.buildResult(workingTreeDiff, provenance, maxChars);
     }
 
     // 6. Fallback to origin/main...HEAD
     const originMainRes = await this.executor.execute(`git diff origin/main...HEAD -- . ${EXCLUDE_FLAGS}`, { cwd });
     if (originMainRes.exitCode === 0 && originMainRes.stdout.trim()) {
-      return this.truncate(originMainRes.stdout, maxChars);
+      const provenance = await this.buildBaseProvenance('origin/main', cwd);
+      return this.buildResult(originMainRes.stdout, provenance, maxChars);
     }
 
     // 7. Fallback to origin/master...HEAD
     const originMasterRes = await this.executor.execute(`git diff origin/master...HEAD -- . ${EXCLUDE_FLAGS}`, { cwd });
     if (originMasterRes.exitCode === 0 && originMasterRes.stdout.trim()) {
-      return this.truncate(originMasterRes.stdout, maxChars);
+      const provenance = await this.buildBaseProvenance('origin/master', cwd);
+      return this.buildResult(originMasterRes.stdout, provenance, maxChars);
     }
 
-    return '';
+    const emptyHeadSha = await this.resolveRefSha('HEAD', cwd);
+    return {
+      diff: '',
+      provenance: new DiffProvenance({
+        mode: DIFF_MODE_WORKING_TREE,
+        includeUntracked: true,
+        baseRef: 'HEAD',
+        baseSha: emptyHeadSha,
+        headRef: 'HEAD',
+        headSha: emptyHeadSha
+      })
+    };
+  }
+
+  private async buildBaseProvenance(baseRef: string, cwd: string): Promise<DiffProvenance> {
+    const baseSha = await this.resolveRefSha(baseRef, cwd);
+    const headSha = await this.resolveRefSha('HEAD', cwd);
+    return new DiffProvenance({
+      mode: DIFF_MODE_BASE,
+      includeUntracked: false,
+      baseRef,
+      baseSha,
+      headRef: 'HEAD',
+      headSha
+    });
+  }
+
+  private buildResult(
+    diffBody: string,
+    provenance: DiffProvenance,
+    maxChars: number
+  ): DiffWithProvenance {
+    const truncated = this.truncate(diffBody, maxChars);
+    if (!truncated) {
+      return { diff: '', provenance };
+    }
+    return {
+      diff: `${provenance.formatDiffHeader()}\n\n${truncated}`,
+      provenance
+    };
+  }
+
+  private async resolveRefSha(ref: string, cwd: string): Promise<string | null> {
+    try {
+      const res = await this.executor.execute(
+        `git rev-parse --verify ${shellQuote(ref)}^{commit}`,
+        { cwd }
+      );
+      if (res.exitCode !== 0) {
+        return null;
+      }
+      const trimmed = res.stdout.trim();
+      return isValidSha(trimmed) ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async resolvePrMetadata(prNumber: number, cwd: string): Promise<PrMetadata> {
+    const empty: PrMetadata = { baseRef: null, headRef: null, baseSha: null, headSha: null };
+    try {
+      const res = await this.executor.execute(
+        `gh pr view ${prNumber} --json baseRefName,headRefName,baseRefOid,headRefOid`,
+        { cwd }
+      );
+      if (res.exitCode !== 0 || !res.stdout.trim()) {
+        return empty;
+      }
+      const parsed = JSON.parse(res.stdout) as Record<string, unknown>;
+      const baseRefName = parsed.baseRefName;
+      const headRefName = parsed.headRefName;
+      return {
+        baseRef:
+          typeof baseRefName === 'string' && baseRefName.trim() ? baseRefName : null,
+        headRef:
+          typeof headRefName === 'string' && headRefName.trim() ? headRefName : null,
+        baseSha: isValidSha(parsed.baseRefOid) ? parsed.baseRefOid : null,
+        headSha: isValidSha(parsed.headRefOid) ? parsed.headRefOid : null
+      };
+    } catch {
+      return empty;
+    }
   }
 
   private async collectUntrackedDiff(cwd: string): Promise<string> {

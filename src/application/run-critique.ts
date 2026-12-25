@@ -12,6 +12,7 @@ import {
   MSG_CLEAN_DIFF_REVIEW
 } from '../domain/constants';
 import { validateCommitRange } from '../domain/commit-range';
+import { DiffProvenance } from '../domain/value-objects/diff-provenance';
 import { AiReviewReport } from '../domain/value-objects/ai-review-report';
 import { AiReviewOptions } from '../ports/ai-reviewer';
 import { CommandExecutorPort } from '../ports/command-executor';
@@ -41,7 +42,8 @@ export interface CritiqueEngineDependencies {
 export function buildCritiquePrompt(
   diffText: string,
   standardsContent?: string | null,
-  previousThreadsText?: string | null
+  previousThreadsText?: string | null,
+  provenance?: DiffProvenance
 ): string {
   const parts: string[] = [DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION];
 
@@ -53,6 +55,10 @@ export function buildCritiquePrompt(
     parts.push(`\nUnresolved previous AI review threads on this PR:\n\`\`\`json\n${previousThreadsText.trim()}\n\`\`\``);
   } else {
     parts.push(`\nUnresolved previous reviews:\n${DEFAULT_NO_UNRESOLVED_THREADS_TEXT}`);
+  }
+
+  if (provenance) {
+    parts.push(`\nReviewed diff scope: ${provenance.formatScopeSummary()}`);
   }
 
   parts.push(`\nHere is the git diff of the changes to review:\n\`\`\`diff\n${diffText}\n\`\`\``);
@@ -88,21 +94,35 @@ export async function runCritiqueEngine(
     });
 
   const cwd = options.cwd || process.cwd();
-  const diffText = await diffProvider.getDiff({
+  const diffOptions = {
     cwd,
     staged: options.staged,
     baseRef: options.baseRef,
     commitRange,
     prNumber: options.prNumber,
     maxChars: options.maxDiffChars
-  });
+  };
+  const result =
+    typeof diffProvider.getDiffWithProvenance === 'function'
+      ? await diffProvider.getDiffWithProvenance(diffOptions)
+      : undefined;
+  const diffText =
+    result && typeof result.diff === 'string'
+      ? result.diff
+      : await diffProvider.getDiff(diffOptions);
+  const provenance = result?.provenance;
 
   if (!diffText || !diffText.trim()) {
-    return AiReviewReport.empty(MSG_CLEAN_DIFF_REVIEW);
+    return AiReviewReport.empty(MSG_CLEAN_DIFF_REVIEW, provenance);
   }
 
   const standardsResult = standardsResolver.resolve(cwd, options.standardsPath);
-  const prompt = buildCritiquePrompt(diffText, standardsResult.content, options.previousThreadsText);
+  const prompt = buildCritiquePrompt(
+    diffText,
+    standardsResult.content,
+    options.previousThreadsText,
+    provenance
+  );
 
   const githubToken = options.githubToken || resolveGitHubToken(cwd, options.env);
 
@@ -111,5 +131,5 @@ export async function runCritiqueEngine(
     githubTokenFallback: githubToken
   });
 
-  return AiReviewReport.parse(queryResult.text, queryResult.modelUsed);
+  return AiReviewReport.parse(queryResult.text, queryResult.modelUsed, provenance);
 }

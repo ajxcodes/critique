@@ -70,6 +70,13 @@ export async function runGitHubAction(): Promise<void> {
       previousThreadsText
     });
 
+    core.info(
+      `Diff provenance: ${report.provenance ? report.provenance.formatScopeSummary() : 'unavailable'}`
+    );
+    const diffProvenanceOutput = report.provenance
+      ? JSON.stringify(report.provenance.toJSON())
+      : '';
+
     if (report.rawOutput === undefined && report.summary === MSG_CLEAN_DIFF_REVIEW) {
       core.info('No changes detected in diff. Skipping review.');
       core.setOutput('summary', 'No changes detected in diff. Review skipped.');
@@ -78,6 +85,7 @@ export async function runGitHubAction(): Promise<void> {
       core.setOutput('has_blocking_issues', 'false');
       core.setOutput('error_count', '0');
       core.setOutput('warning_count', '0');
+      core.setOutput('diff_provenance', diffProvenanceOutput);
       return;
     }
 
@@ -138,10 +146,13 @@ export async function runGitHubAction(): Promise<void> {
           .map((t) => `- \`${t.path}\` (Line ${t.line})`);
         const outstandingText = outstandingList.length > 0 ? outstandingList.join('\n') : '_None_';
 
+        const diffScopeLine = report.provenance
+          ? `\n- **Diff Scope**: \`${report.provenance.formatScopeSummary()}\``
+          : '';
         const summaryBody = `### 🤖 Critique AI Review Run Summary
 
 - **Confidence Level**: **${report.confidence.level}** - *${report.confidence.explanation}*
-- **Model**: *${report.modelUsed}*
+- **Model**: *${report.modelUsed}*${diffScopeLine}
 
 #### 🔧 Comments Resolved (${report.resolvedThreads.length})
 ${resolvedText}
@@ -166,6 +177,7 @@ ${outstandingText}
     core.setOutput('has_blocking_issues', report.hasBlockingIssues().toString());
     core.setOutput('error_count', report.errorCount().toString());
     core.setOutput('warning_count', report.warningCount().toString());
+    core.setOutput('diff_provenance', diffProvenanceOutput);
 
     const threshold = evaluateFailureThreshold(report, { failOnSeverity, strict });
     if (threshold.failed) {

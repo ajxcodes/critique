@@ -172,4 +172,98 @@ describe('runCritiqueEngine Application Service', () => {
     expect(prompt).toMatch(/affirmations and confirmations/i);
     expect(prompt).toMatch(/never emit an affirmation or confirmation as a blocking severity/i);
   });
+
+  test('attaches diff provenance to parsed and empty reports', async () => {
+    const executor = new MockExecutor();
+    executor.diffOutput = 'diff --git a/index.ts b/index.ts\n+const hello = "world";';
+
+    const mockResponsePayload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  summary: 'Added greeting constant.',
+                  confidenceLevel: 'High',
+                  confidenceExplanation: 'Straightforward change.',
+                  comments: []
+                })
+              }
+            ]
+          }
+        }
+      ]
+    };
+    const mockFetch = async () =>
+      new Response(JSON.stringify(mockResponsePayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+    const parsedReport = await runCritiqueEngine(
+      { staged: true, env: { GEMINI_API_KEY: 'test-fake-key' } },
+      { commandExecutor: executor, fetchFn: mockFetch as any }
+    );
+    expect(parsedReport.provenance).toBeDefined();
+    expect(parsedReport.provenance?.mode).toBe('staged');
+    expect(parsedReport.provenance?.includeUntracked).toBe(false);
+
+    const emptyExecutor = new MockExecutor();
+    emptyExecutor.diffOutput = '';
+    const emptyReport = await runCritiqueEngine(
+      { env: { GEMINI_API_KEY: 'test-fake-key' } },
+      { commandExecutor: emptyExecutor }
+    );
+    expect(emptyReport.summary).toBe(MSG_CLEAN_DIFF_REVIEW);
+    expect(emptyReport.provenance).toBeDefined();
+    expect(emptyReport.provenance?.mode).toBe('working-tree');
+  });
+
+  test('includes reviewed diff scope in the critique prompt', async () => {
+    const executor = new MockExecutor();
+    executor.diffOutput = 'diff --git a/a.ts b/a.ts\n+const x = 1;';
+
+    let capturedBody: string | undefined;
+    const mockResponsePayload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  summary: 'Added a constant.',
+                  confidenceLevel: 'High',
+                  confidenceExplanation: 'Simple change.',
+                  resolvedThreads: [],
+                  comments: []
+                })
+              }
+            ]
+          }
+        }
+      ]
+    };
+    const mockFetch = async (_url: string, init?: RequestInit) => {
+      capturedBody = init?.body as string;
+      return new Response(JSON.stringify(mockResponsePayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    };
+
+    await runCritiqueEngine(
+      { staged: true, env: { GEMINI_API_KEY: 'test-fake-key' } },
+      { commandExecutor: executor, fetchFn: mockFetch as any }
+    );
+
+    expect(capturedBody).toBeDefined();
+    const requestBody = JSON.parse(capturedBody as string);
+    const prompt = requestBody.contents[0].parts[0].text as string;
+
+    expect(prompt.startsWith(DEFAULT_CRITIQUE_SYSTEM_INSTRUCTION)).toBe(true);
+    expect(prompt).toContain('Reviewed diff scope:');
+    expect(prompt).toContain('mode=staged');
+    expect(prompt).toContain('includeUntracked=false');
+  });
 });

@@ -285,4 +285,184 @@ describe('DiffProvider', () => {
       false
     );
   });
+
+  test('getDiffWithProvenance reports working-tree mode with includeUntracked true and resolved head SHA', async () => {
+    const repo = createTempRepo();
+    try {
+      fs.writeFileSync(path.join(repo, '.gitignore'), 'secret.log\n');
+      fs.writeFileSync(path.join(repo, 'tracked.ts'), 'export const tracked = 1;\n');
+      execFileSync('git', ['add', '.gitignore', 'tracked.ts'], { cwd: repo });
+      execFileSync('git', ['commit', '-qm', 'base'], { cwd: repo });
+
+      fs.writeFileSync(path.join(repo, 'tracked.ts'), 'export const tracked = 2;\n');
+      fs.mkdirSync(path.join(repo, 'src'));
+      fs.writeFileSync(path.join(repo, 'src/new.ts'), 'export const fresh = true;\n');
+
+      const provider = new DiffProvider(new ProcessCommandExecutor());
+      const result = await provider.getDiffWithProvenance({ cwd: repo });
+
+      expect(result.provenance.mode).toBe('working-tree');
+      expect(result.provenance.includeUntracked).toBe(true);
+      expect(result.provenance.baseRef).toBe('HEAD');
+      expect(result.provenance.headRef).toBe('HEAD');
+      expect(result.provenance.headSha).toMatch(/^[0-9a-f]{40}$/);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test('getDiffWithProvenance reports staged mode without untracked files', async () => {
+    const repo = createTempRepo();
+    try {
+      fs.writeFileSync(path.join(repo, 'tracked.ts'), 'export const tracked = 1;\n');
+      execFileSync('git', ['add', 'tracked.ts'], { cwd: repo });
+      execFileSync('git', ['commit', '-qm', 'base'], { cwd: repo });
+
+      fs.writeFileSync(path.join(repo, 'staged.ts'), 'export const staged = true;\n');
+      execFileSync('git', ['add', 'staged.ts'], { cwd: repo });
+
+      const provider = new DiffProvider(new ProcessCommandExecutor());
+      const result = await provider.getDiffWithProvenance({ cwd: repo, staged: true });
+
+      expect(result.provenance.mode).toBe('staged');
+      expect(result.provenance.includeUntracked).toBe(false);
+      expect(result.provenance.baseRef).toBe('HEAD');
+      expect(result.diff).toContain('# Diff provenance: mode=staged');
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test('getDiffWithProvenance reports base mode with base ref and resolved SHAs', async () => {
+    const repo = createTempRepo();
+    try {
+      fs.writeFileSync(path.join(repo, 'base.ts'), 'export const base = 1;\n');
+      execFileSync('git', ['add', 'base.ts'], { cwd: repo });
+      execFileSync('git', ['commit', '-qm', 'base'], { cwd: repo });
+      fs.writeFileSync(path.join(repo, 'head.ts'), 'export const head = 2;\n');
+      execFileSync('git', ['add', 'head.ts'], { cwd: repo });
+      execFileSync('git', ['commit', '-qm', 'head'], { cwd: repo });
+      execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD~1'], { cwd: repo });
+
+      const provider = new DiffProvider(new ProcessCommandExecutor());
+      const result = await provider.getDiffWithProvenance({ cwd: repo, baseRef: 'origin/main' });
+
+      expect(result.provenance.mode).toBe('base');
+      expect(result.provenance.baseRef).toBe('origin/main');
+      expect(result.provenance.headRef).toBe('HEAD');
+      expect(result.provenance.baseSha).toMatch(/^[0-9a-f]{40}$/);
+      expect(result.provenance.headSha).toMatch(/^[0-9a-f]{40}$/);
+      expect(result.diff).toContain('# Diff provenance: mode=base');
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test('getDiffWithProvenance reports commit-range mode with range and resolved SHAs', async () => {
+    const repo = createTempRepo();
+    try {
+      fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
+      execFileSync('git', ['add', 'a.ts'], { cwd: repo });
+      execFileSync('git', ['commit', '-qm', 'first'], { cwd: repo });
+      fs.writeFileSync(path.join(repo, 'b.ts'), 'export const b = 2;\n');
+      execFileSync('git', ['add', 'b.ts'], { cwd: repo });
+      execFileSync('git', ['commit', '-qm', 'second'], { cwd: repo });
+
+      const provider = new DiffProvider(new ProcessCommandExecutor());
+      const result = await provider.getDiffWithProvenance({
+        cwd: repo,
+        commitRange: 'HEAD~1..HEAD'
+      });
+
+      expect(result.provenance.mode).toBe('commit-range');
+      expect(result.provenance.commitRange).toBe('HEAD~1..HEAD');
+      expect(result.provenance.baseRef).toBe('HEAD~1');
+      expect(result.provenance.headRef).toBe('HEAD');
+      expect(result.provenance.baseSha).toMatch(/^[0-9a-f]{40}$/);
+      expect(result.provenance.headSha).toMatch(/^[0-9a-f]{40}$/);
+      expect(result.provenance.includeUntracked).toBe(false);
+      expect(result.diff).toContain('# Diff provenance: mode=commit-range');
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test('getDiffWithProvenance reports pr mode with PR number and includeUntracked false', async () => {
+    const baseSha = 'a'.repeat(40);
+    const headSha = 'b'.repeat(40);
+    const executor = new CommandAwareMockExecutor((command) => {
+      if (command === 'gh pr diff 42') {
+        return commandResult('diff --git a/pr.ts b/pr.ts\n+const z = 3;');
+      }
+      if (command.startsWith('gh pr view 42 --json')) {
+        return commandResult(
+          JSON.stringify({
+            baseRefName: 'main',
+            headRefName: 'feature/provenance',
+            baseRefOid: baseSha,
+            headRefOid: headSha
+          })
+        );
+      }
+      return commandResult('');
+    });
+    const provider = new DiffProvider(executor);
+
+    const result = await provider.getDiffWithProvenance({ prNumber: 42 });
+
+    expect(result.provenance.mode).toBe('pr');
+    expect(result.provenance.prNumber).toBe(42);
+    expect(result.provenance.includeUntracked).toBe(false);
+    expect(executor.executedCommands[0]).toBe('gh pr diff 42');
+    expect(result.provenance.baseRef).toBe('main');
+    expect(result.provenance.headRef).toBe('feature/provenance');
+    expect(result.provenance.baseSha).toBe(baseSha);
+    expect(result.provenance.headSha).toBe(headSha);
+  });
+
+  test('prefixes every non-empty diff mode with a machine-readable provenance header', async () => {
+    const body = 'diff --git a/file.ts b/file.ts\n+const value = 1;';
+    const executor = new CommandAwareMockExecutor((command) => {
+      if (command.startsWith('git diff ')) {
+        return commandResult(body);
+      }
+      if (command.startsWith('gh pr diff ')) {
+        return commandResult(body);
+      }
+      return commandResult('');
+    });
+    const provider = new DiffProvider(executor);
+
+    const staged = await provider.getDiffWithProvenance({ staged: true });
+    expect(staged.diff.startsWith('# Diff provenance: mode=staged')).toBe(true);
+    expect(staged.diff.indexOf('# Diff provenance: mode=staged')).toBeLessThan(
+      staged.diff.indexOf('diff --git')
+    );
+
+    const base = await provider.getDiffWithProvenance({ baseRef: 'origin/main' });
+    expect(base.diff.startsWith('# Diff provenance: mode=base')).toBe(true);
+    expect(base.diff.indexOf('# Diff provenance: mode=base')).toBeLessThan(
+      base.diff.indexOf('diff --git')
+    );
+
+    const range = await provider.getDiffWithProvenance({ commitRange: 'HEAD~1..HEAD' });
+    expect(range.diff.startsWith('# Diff provenance: mode=commit-range')).toBe(true);
+    expect(range.diff.indexOf('# Diff provenance: mode=commit-range')).toBeLessThan(
+      range.diff.indexOf('diff --git')
+    );
+
+    const pr = await provider.getDiffWithProvenance({ prNumber: 42 });
+    expect(pr.diff.startsWith('# Diff provenance: mode=pr')).toBe(true);
+    expect(pr.diff.indexOf('# Diff provenance: mode=pr')).toBeLessThan(
+      pr.diff.indexOf('diff --git')
+    );
+
+    const working = await provider.getDiffWithProvenance();
+    const lines = working.diff.split('\n');
+    expect(lines[0]).toBe(DIFF_HEADER_INCLUDE_UNTRACKED);
+    expect(lines[1].startsWith('# Diff provenance: mode=working-tree')).toBe(true);
+    expect(working.diff.indexOf(DIFF_HEADER_INCLUDE_UNTRACKED)).toBeLessThan(
+      working.diff.indexOf('diff --git')
+    );
+  });
 });

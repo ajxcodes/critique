@@ -191,6 +191,14 @@ export const MSG_COMMIT_RANGE_INVALID =
 export const MSG_COMMIT_RANGE_GIT_FAILED =
   'Failed to compute git diff for commit range.' as const;
 
+// Diff Provenance
+export const DIFF_MODE_WORKING_TREE = 'working-tree' as const;
+export const DIFF_MODE_STAGED = 'staged' as const;
+export const DIFF_MODE_BASE = 'base' as const;
+export const DIFF_MODE_COMMIT_RANGE = 'commit-range' as const;
+export const DIFF_MODE_PR = 'pr' as const;
+export const DIFF_PROVENANCE_HEADER_PREFIX = '# Diff provenance: ' as const;
+
 // Presentation & Output Constants
 // In bundled builds, version is injected at build time from package.json via esbuild define.
 // In test/non-bundled environments (e.g. Vitest), falls back to reading package.json directly.
